@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, type ReactNode } from 'react';
+import axios from 'axios';
 
 interface Participant {
     id: string;
@@ -28,7 +29,7 @@ interface Session {
 interface SessionContextType {
     sessions: Session[];
     currentSession: Session | null;
-    createSession: (session: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => string;
+    createSession: (session: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => Promise<string>;
     joinSession: (sessionId: string, participant: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => boolean;
     joinByCode: (code: string, participant: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => string | null;
     lockSession: (sessionId: string) => void;
@@ -48,20 +49,74 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const [sessions, setSessions] = useState<Session[]>([]);
     const [currentSession, setCurrentSession] = useState<Session | null>(null);
 
-    const createSession = (sessionData: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => {
-        const newSession: Session = {
-            ...sessionData,
-            id: `session-${Date.now()}`,
-            code: generateCode(),
-            participants: [],
-            waitingList: [],
-            transcript: [],
-            startTime: null,
-            isLocked: false,
+    // Fetch all sessions on mount
+    React.useEffect(() => {
+        const fetchSessions = async () => {
+            try {
+                const response = await axios.get('http://localhost:8081/api/sessions');
+                setSessions(response.data);
+            } catch (error) {
+                console.error('Error fetching sessions:', error);
+            }
         };
+        fetchSessions();
+    }, []);
 
-        setSessions(prev => [...prev, newSession]);
-        return newSession.id;
+    // Persist current session
+    React.useEffect(() => {
+        if (currentSession) {
+            localStorage.setItem('currentSessionId', currentSession.id);
+        } else {
+            localStorage.removeItem('currentSessionId');
+        }
+    }, [currentSession]);
+
+    // Restore session on reload
+    React.useEffect(() => {
+        const savedSessionId = localStorage.getItem('currentSessionId');
+        if (savedSessionId && sessions.length > 0 && !currentSession) {
+            const session = sessions.find(s => s.id === savedSessionId);
+            if (session) {
+                setCurrentSession(session);
+            }
+        }
+    }, [sessions, currentSession]);
+
+    const createSession = async (sessionData: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => {
+        try {
+            // Generate a code for the session
+            const code = generateCode();
+
+            // Prepare data for backend
+            const backendData = {
+                ...sessionData,
+                code,
+                startTime: null,
+                status: 'SCHEDULED'
+            };
+
+            // Call backend API
+            const response = await axios.post('http://localhost:8081/api/sessions', backendData);
+            const newSession = response.data;
+
+            // Transform backend response to frontend model if needed
+            // (Assuming backend returns the saved session object)
+
+            // Initialize frontend-specific fields that might not be in backend response yet
+            const sessionWithParticipants: Session = {
+                ...newSession,
+                participants: [],
+                waitingList: [],
+                transcript: [],
+                isLocked: false
+            };
+
+            setSessions(prev => [...prev, sessionWithParticipants]);
+            return newSession.id;
+        } catch (error) {
+            console.error('Error creating session:', error);
+            throw error;
+        }
     };
 
     const joinSession = (sessionId: string, participantData: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Paper, Typography, TextField, Button, Grid, FormControl, RadioGroup, Radio, FormControlLabel, Switch, MenuItem, Select, IconButton, Chip, CircularProgress, InputAdornment } from '@mui/material';
+import { Box, Paper, Typography, TextField, Button, Grid, FormControl, RadioGroup, Radio, FormControlLabel, Switch, MenuItem, Select, IconButton, Chip, CircularProgress, InputAdornment, Alert, Snackbar } from '@mui/material';
 import { Plus, Clock, Lock, Users, Copy, ArrowRight, Sparkles, Calendar as CalendarIcon, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
@@ -22,64 +22,87 @@ const CreateSession = () => {
     const [showSuccess, setShowSuccess] = useState(false);
     const [isGeneratingTopic, setIsGeneratingTopic] = useState(false);
     const [suggestedTopics, setSuggestedTopics] = useState<string[]>([]);
+    const [topicError, setTopicError] = useState('');
+    const [showNotification, setShowNotification] = useState(false);
+    const [notificationMessage, setNotificationMessage] = useState('');
 
     const handleGenerateTopic = async () => {
         setIsGeneratingTopic(true);
-        const topics = await generateGDTopics();
-        if (topics && topics.length > 0) {
-            setSuggestedTopics(topics.map((t: any) => t.topic));
+        setTopicError('');
+        try {
+            const topics = await generateGDTopics();
+            if (topics && topics.length > 0) {
+                setSuggestedTopics(topics.map((t: any) => t.topic));
+                setNotificationMessage('✨ AI generated topics successfully!');
+                setShowNotification(true);
+            } else {
+                setTopicError('Unable to generate topics. Please try again.');
+            }
+        } catch (error) {
+            setTopicError('Failed to generate topics. Please try again.');
+        } finally {
+            setIsGeneratingTopic(false);
         }
-        setIsGeneratingTopic(false);
     };
 
-    const handleCreateSession = () => {
+    const handleCreateSession = async () => {
         if (!topic.trim() || !userEmail) return;
+
+        if (topic.trim().length < 5) {
+            setTopicError('Topic must be at least 5 characters long.');
+            return;
+        }
 
         if (scheduleType === 'later' && (!scheduledDate || !scheduledTime)) {
             alert('Please select date and time for scheduled session');
             return;
         }
 
-        const sessionId = createSession({
-            topic: topic.trim(),
-            type: sessionType,
-            hostId: userEmail,
-            hostEmail: userEmail,
-            timeLimit,
-            hasWaitingRoom,
-        });
-
-        if (scheduleType === 'now') {
-            // Host joins their own session immediately
-            joinSession(sessionId, {
-                name: userEmail.split('@')[0],
-                email: userEmail,
-                isHost: true,
-            });
-
-            setCreatedCode(sessionId);
-            setShowSuccess(true);
-
-            setTimeout(() => {
-                navigate(`/session/${sessionId}`);
-            }, 2000);
-        } else {
-            // Save scheduled session
-            const scheduledSessions = JSON.parse(localStorage.getItem('scheduledSessions') || '[]');
-            scheduledSessions.push({
-                sessionId,
-                scheduledDate,
-                scheduledTime,
+        try {
+            const sessionId = await createSession({
                 topic: topic.trim(),
+                type: sessionType,
+                hostId: userEmail,
+                hostEmail: userEmail,
+                timeLimit,
+                hasWaitingRoom,
             });
-            localStorage.setItem('scheduledSessions', JSON.stringify(scheduledSessions));
 
-            setCreatedCode(sessionId);
-            setShowSuccess(true);
+            if (scheduleType === 'now') {
+                // Host joins their own session immediately
+                joinSession(sessionId, {
+                    name: userEmail.split('@')[0],
+                    email: userEmail,
+                    isHost: true,
+                });
 
-            setTimeout(() => {
-                navigate('/dashboard');
-            }, 2000);
+                setCreatedCode(sessionId);
+                setShowSuccess(true);
+
+                setTimeout(() => {
+                    navigate(`/session/${sessionId}`);
+                }, 2000);
+            } else {
+                // Save scheduled session
+                const scheduledSessions = JSON.parse(localStorage.getItem('scheduledSessions') || '[]');
+                scheduledSessions.push({
+                    sessionId,
+                    scheduledDate,
+                    scheduledTime,
+                    topic: topic.trim(),
+                });
+                localStorage.setItem('scheduledSessions', JSON.stringify(scheduledSessions));
+
+                setCreatedCode(sessionId);
+                setShowSuccess(true);
+
+                setTimeout(() => {
+                    navigate('/dashboard');
+                }, 2000);
+            }
+        } catch (error) {
+            console.error('Failed to create session:', error);
+            setTopicError('Failed to create session. Please try again.');
         }
     };
 
@@ -128,23 +151,50 @@ const CreateSession = () => {
                 <Typography color="text.secondary">
                     Set up your group discussion session with AI-powered features
                 </Typography>
+                <Button
+                    variant="text"
+                    startIcon={<Video size={16} />}
+                    onClick={() => navigate('/recordings')}
+                    sx={{ mt: 1 }}
+                >
+                    View Past Recordings
+                </Button>
             </Box>
+
+            <Snackbar
+                open={showNotification}
+                autoHideDuration={3000}
+                onClose={() => setShowNotification(false)}
+                anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+            >
+                <Alert onClose={() => setShowNotification(false)} severity="success" sx={{ width: '100%' }}>
+                    {notificationMessage}
+                </Alert>
+            </Snackbar>
 
             <Grid container spacing={3}>
                 <Grid item xs={12} md={8}>
                     <Paper elevation={0} sx={{ p: 4, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
                         {/* Topic with AI Generation */}
                         <Box sx={{ mb: 4 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                                 <Typography variant="subtitle1" fontWeight="bold">
                                     Discussion Topic *
                                 </Typography>
                                 <Button
-                                    size="small"
+                                    variant="outlined"
                                     startIcon={isGeneratingTopic ? <CircularProgress size={16} /> : <Sparkles size={16} />}
                                     onClick={handleGenerateTopic}
                                     disabled={isGeneratingTopic}
-                                    sx={{ borderRadius: 2 }}
+                                    sx={{
+                                        borderRadius: 2,
+                                        fontWeight: 600,
+                                        borderColor: 'primary.main',
+                                        '&:hover': {
+                                            bgcolor: 'primary.light',
+                                            borderColor: 'primary.dark'
+                                        }
+                                    }}
                                 >
                                     {isGeneratingTopic ? 'Generating...' : 'Generate with AI'}
                                 </Button>
@@ -158,18 +208,49 @@ const CreateSession = () => {
                                 rows={2}
                             />
 
+                            {topicError && (
+                                <Alert severity="error" sx={{ mt: 2 }}>
+                                    {topicError}
+                                </Alert>
+                            )}
+
                             {suggestedTopics.length > 0 && (
                                 <Box sx={{ mt: 2 }}>
-                                    <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-                                        AI Suggestions (click to use):
-                                    </Typography>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                                        <Typography variant="caption" color="text.secondary" fontWeight="bold">
+                                            ✨ AI Generated Topics (click to use):
+                                        </Typography>
+                                        <Button
+                                            size="small"
+                                            startIcon={<RefreshCw size={14} />}
+                                            onClick={handleGenerateTopic}
+                                            disabled={isGeneratingTopic}
+                                            sx={{ fontSize: '0.75rem' }}
+                                        >
+                                            Refresh
+                                        </Button>
+                                    </Box>
                                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                                        {suggestedTopics.slice(0, 3).map((suggestedTopic, i) => (
+                                        {suggestedTopics.map((suggestedTopic, i) => (
                                             <Chip
                                                 key={i}
                                                 label={suggestedTopic}
-                                                onClick={() => setTopic(suggestedTopic)}
-                                                sx={{ cursor: 'pointer', maxWidth: '100%' }}
+                                                onClick={() => {
+                                                    setTopic(suggestedTopic);
+                                                    setNotificationMessage(`Topic set: ${suggestedTopic}`);
+                                                    setShowNotification(true);
+                                                }}
+                                                sx={{
+                                                    cursor: 'pointer',
+                                                    maxWidth: '100%',
+                                                    bgcolor: 'primary.light',
+                                                    color: 'primary.dark',
+                                                    fontWeight: 500,
+                                                    '&:hover': {
+                                                        bgcolor: 'primary.main',
+                                                        color: 'white'
+                                                    }
+                                                }}
                                                 icon={<Sparkles size={14} />}
                                             />
                                         ))}

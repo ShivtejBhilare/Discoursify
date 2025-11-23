@@ -48,7 +48,10 @@ export const generateGDTopics = async () => {
     try {
         const response = await client.chat.completions.create({
             messages: [
-                { role: "system", content: "You are an expert in group discussions. Generate 6 relevant and current group discussion topics based on recent events, technology trends, and current affairs. Return as JSON array with format: [{\"topic\": \"...\", \"context\": \"brief context\"}]" },
+                {
+                    role: "system",
+                    content: "You are an expert in group discussions. Generate 6 relevant and current group discussion topics based on recent events, technology trends, and current affairs. Return ONLY a JSON array with format: [{\"topic\": \"...\", \"context\": \"brief context\"}]. Do not include any markdown formatting or code blocks."
+                },
                 { role: "user", content: "Generate 6 GD topics for today" }
             ],
             model: "gpt-4o",
@@ -56,18 +59,37 @@ export const generateGDTopics = async () => {
             max_tokens: 800,
         });
 
-        const content = response.choices[0].message.content || '[]';
+        let content = response.choices[0].message.content || '[]';
+
+        // Remove markdown code blocks if present (e.g., ```json ... ```)
+        content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+
         try {
-            return JSON.parse(content);
-        } catch {
-            // Fallback if not valid JSON
-            return [];
+            const topics = JSON.parse(content);
+            // Validate that it's an array with proper structure
+            if (Array.isArray(topics) && topics.length > 0 && topics[0].topic) {
+                return topics;
+            }
+            // Return fallback if structure is invalid
+            return getFallbackTopics();
+        } catch (parseError) {
+            console.error("JSON Parse Error:", parseError);
+            return getFallbackTopics();
         }
     } catch (error) {
         console.error("Topic Generation Error:", error);
-        return [];
+        return getFallbackTopics();
     }
 };
+
+const getFallbackTopics = () => [
+    { topic: 'Impact of AI on Employment', context: 'Exploring how artificial intelligence is reshaping the job market and creating new opportunities' },
+    { topic: 'Climate Change and Global Policy', context: 'Analyzing international efforts to combat climate change and sustainable development' },
+    { topic: 'Digital Privacy vs Security', context: 'Balancing personal privacy rights with national security needs in the digital age' },
+    { topic: 'Future of Remote Work', context: 'Examining the long-term implications of remote work on productivity and work culture' },
+    { topic: 'Social Media and Mental Health', context: 'Understanding the psychological impact of social media on society' },
+    { topic: 'Renewable Energy Transition', context: 'Discussing the shift from fossil fuels to renewable energy sources' }
+];
 
 export const explainTopic = async (topic: string) => {
     try {

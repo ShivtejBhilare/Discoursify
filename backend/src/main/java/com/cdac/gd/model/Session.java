@@ -21,4 +21,16 @@ public class Session {
 
     @Column(columnDefinition = "text")
     private String description;
+
+    // New fields for session management
+    private String type; // PUBLIC, PRIVATE
+    private String code; // 6-digit join code
+    private Integer timeLimit; // in minutes
+    private Boolean hasWaitingRoom;
+    private String hostEmail;
+
+    @ElementCollection
+    private java.util.List<String> transcript;
+
+    private Integer participantsCount;
 }
