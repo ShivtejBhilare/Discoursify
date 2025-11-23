@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, Tabs, Tab, Card, CardContent, CardMedia, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Alert } from '@mui/material';
+import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, Tabs, Tab, Card, CardContent, CardMedia, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Alert, useMediaQuery, useTheme } from '@mui/material';
 import { Search, BookOpen, Lightbulb, ExternalLink, Sparkles, RefreshCw, TrendingUp } from 'lucide-react';
 import axios from 'axios';
 import { analyzeNews, generateGDTopics, explainTopic, generateKeyPoints } from '../services/ai';
@@ -44,6 +44,10 @@ interface GDTopic {
 }
 
 const ContentHub = () => {
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+    const isTablet = useMediaQuery(theme.breakpoints.down('md'));
+
     const [query, setQuery] = useState('');
     const [articles, setArticles] = useState<ArticleWithInsights[]>([]);
     const [gdTopics, setGdTopics] = useState<GDTopic[]>([]);
@@ -57,7 +61,6 @@ const ContentHub = () => {
     const [selectedArticle, setSelectedArticle] = useState<ArticleWithInsights | null>(null);
     const [showArticleDialog, setShowArticleDialog] = useState(false);
 
-    // Parse markdown formatting
     const parseMarkdown = (text: string): JSX.Element[] => {
         if (!text) return [];
 
@@ -189,7 +192,6 @@ const ContentHub = () => {
 
         try {
             const topics = await generateGDTopics();
-            console.log('Generated topics:', topics);
             if (topics && topics.length > 0) {
                 setGdTopics(topics);
             } else {
@@ -202,8 +204,8 @@ const ContentHub = () => {
         } catch (error) {
             console.error('Error loading topics:', error);
             setGdTopics([
-                { topic: 'Impact of AI on Employment', context: 'Exploring how artificial intelligence is reshaping the job market and creating new opportunities' },
-                { topic: 'Climate Change and Global Policy', context: 'Analyzing international efforts to combat climate change and sustainable development' }
+                { topic: 'Impact of AI on Employment', context: 'Exploring how artificial intelligence is reshaping the job market' },
+                { topic: 'Climate Change and Global Policy', context: 'Analyzing international efforts to combat climate change' }
             ]);
         } finally {
             setTopicsLoading(false);
@@ -230,39 +232,45 @@ const ContentHub = () => {
     useEffect(() => {
         searchNews('group discussion current affairs technology business policy');
         loadGDTopics();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
         if (selectedTab === 0) {
             searchNews(query, selectedCategory);
-        } else if (selectedTab === 2 && query.trim()) {
-            searchNews(query);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedCategory, dateFilter]);
 
     return (
-        <Box>
-            <Box sx={{ mb: 4 }}>
-                <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a' }}>
+        <Box sx={{ px: { xs: 2, md: 0 } }}>
+            <Box sx={{ mb: { xs: 3, md: 4 } }}>
+                <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1.75rem', md: '2.125rem' } }}>
                     Knowledge Hub 📚
                 </Typography>
-                <Typography color="text.secondary" sx={{ fontSize: '1rem' }}>
+                <Typography color="text.secondary" sx={{ fontSize: { xs: '0.9rem', md: '1rem' } }}>
                     Stay updated with GD-relevant news and AI-generated topics
                 </Typography>
             </Box>
 
-            <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-                <Tabs value={selectedTab} onChange={(_, v) => setSelectedTab(v)}>
-                    <Tab label="Latest News" sx={{ fontWeight: 600, fontSize: '0.95rem' }} />
-                    <Tab label="AI-Generated GD Topics" sx={{ fontWeight: 600, fontSize: '0.95rem' }} />
-                    <Tab label="Topic Search" sx={{ fontWeight: 600, fontSize: '0.95rem' }} />
+            <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: { xs: 2, md: 3 } }}>
+                <Tabs
+                    value={selectedTab}
+                    onChange={(_, v) => setSelectedTab(v)}
+                    variant={isMobile ? "scrollable" : "standard"}
+                    scrollButtons="auto"
+                    allowScrollButtonsMobile
+                >
+                    <Tab label="Latest News" sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
+                    <Tab label={isMobile ? "AI Topics" : "AI-Generated GD Topics"} sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
+                    <Tab label={isMobile ? "Search" : "Topic Search"} sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
                 </Tabs>
             </Box>
 
             {selectedTab === 0 && (
                 <>
-                    <Paper elevation={0} sx={{ p: 2, mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-                        <Grid container spacing={2} alignItems="center">
+                    <Paper elevation={0} sx={{ p: { xs: 1.5, md: 2 }, mb: { xs: 2, md: 3 }, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+                        <Grid container spacing={{ xs: 1, md: 2 }} alignItems="center">
                             <Grid item xs={12} md={6}>
                                 <TextField
                                     fullWidth
@@ -282,7 +290,7 @@ const ContentHub = () => {
                             </Grid>
                             <Grid item xs={6} md={2}>
                                 <FormControl fullWidth size="small">
-                                    <InputLabel>Category</InputLabel>
+                                    <InputLabel sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>Category</InputLabel>
                                     <Select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} label="Category">
                                         {categories.map(cat => <MenuItem key={cat} value={cat}>{cat}</MenuItem>)}
                                     </Select>
@@ -290,30 +298,42 @@ const ContentHub = () => {
                             </Grid>
                             <Grid item xs={6} md={2}>
                                 <FormControl fullWidth size="small">
-                                    <InputLabel>Date</InputLabel>
+                                    <InputLabel sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>Date</InputLabel>
                                     <Select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} label="Date">
                                         {dateFilters.map(filter => <MenuItem key={filter} value={filter}>{filter}</MenuItem>)}
                                     </Select>
                                 </FormControl>
                             </Grid>
                             <Grid item xs={12} md={2}>
-                                <Button fullWidth variant="contained" onClick={() => searchNews()} disabled={loading}>
+                                <Button fullWidth variant="contained" onClick={() => searchNews()} disabled={loading} sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>
                                     {loading ? 'Searching...' : 'Search'}
                                 </Button>
                             </Grid>
                         </Grid>
                     </Paper>
 
-                    <Grid container spacing={3}>
-                        {articles.map((article, index) => (
-                            <Grid item xs={12} md={6} lg={4} key={index}>
+                    {loading && (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+                            <CircularProgress />
+                        </Box>
+                    )}
+
+                    {!loading && articles.length === 0 && (
+                        <Alert severity="info" sx={{ mb: 3 }}>
+                            No articles found. Try adjusting your search criteria.
+                        </Alert>
+                    )}
+
+                    <Grid container spacing={{ xs: 2, md: 3 }}>
+                        {!loading && articles.map((article, index) => (
+                            <Grid item xs={12} sm={6} lg={4} key={index}>
                                 <Card elevation={0} sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 3, border: '1px solid', borderColor: 'divider', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
                                     {article.urlToImage && (
                                         <CardMedia component="img" height="180" image={article.urlToImage} alt={article.title} sx={{ objectFit: 'cover' }} />
                                     )}
                                     <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: 1 }}>
-                                            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: { xs: 0.5, md: 1 } }}>
+                                            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
                                                 <Chip
                                                     label={article.category}
                                                     size="small"
@@ -336,27 +356,27 @@ const ContentHub = () => {
                                                     }}
                                                 />
                                             </Box>
-                                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontSize: { xs: '0.7rem', md: '0.75rem' } }}>
                                                 {new Date(article.publishedAt).toLocaleDateString()}
                                             </Typography>
                                         </Box>
 
-                                        <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, lineHeight: 1.3, minHeight: 60, color: '#1a1a1a' }}>
+                                        <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, lineHeight: 1.3, minHeight: { xs: 'auto', md: 60 }, color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                             {article.title}
                                         </Typography>
 
-                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, fontSize: '0.9rem' }}>
+                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
                                             {article.description?.substring(0, 120)}...
                                         </Typography>
 
-                                        <Box sx={{ display: 'flex', gap: 1, mt: 'auto' }}>
+                                        <Box sx={{ display: 'flex', gap: { xs: 0.5, md: 1 }, mt: 'auto', flexDirection: { xs: 'column', sm: 'row' } }}>
                                             <Button
                                                 size="small"
                                                 variant="outlined"
                                                 startIcon={<Lightbulb size={16} />}
                                                 onClick={() => extractKeyPoints(index)}
                                                 disabled={article.isAnalyzing}
-                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600 }}
+                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}
                                             >
                                                 {article.isAnalyzing ? 'Analyzing...' : 'Extract Points'}
                                             </Button>
@@ -366,7 +386,7 @@ const ContentHub = () => {
                                                 endIcon={<ExternalLink size={16} />}
                                                 href={article.url}
                                                 target="_blank"
-                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600 }}
+                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}
                                             >
                                                 Read
                                             </Button>
@@ -381,18 +401,18 @@ const ContentHub = () => {
 
             {selectedTab === 1 && (
                 <>
-                    <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a' }}>
-                            AI-Generated GD Topics Based on Current Affairs
+                    <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                        <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                            {isMobile ? "AI-Generated Topics" : "AI-Generated GD Topics Based on Current Affairs"}
                         </Typography>
                         <Button
                             variant="outlined"
                             startIcon={topicsLoading ? <CircularProgress size={18} /> : <RefreshCw size={18} />}
                             onClick={loadGDTopics}
                             disabled={topicsLoading}
-                            sx={{ borderRadius: 2, fontWeight: 600 }}
+                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
                         >
-                            {topicsLoading ? 'Generating...' : 'Refresh Topics'}
+                            {topicsLoading ? 'Generating...' : (isMobile ? 'Refresh' : 'Refresh Topics')}
                         </Button>
                     </Box>
 
@@ -402,19 +422,19 @@ const ContentHub = () => {
                         </Alert>
                     )}
 
-                    <Grid container spacing={3}>
+                    <Grid container spacing={{ xs: 2, md: 3 }}>
                         {gdTopics.map((topic, index) => (
                             <Grid item xs={12} md={6} key={index}>
-                                <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '2px solid', borderColor: 'primary.light', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 2 }}>
+                                <Paper elevation={0} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3, border: '2px solid', borderColor: 'primary.light', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1.5, md: 2 }, mb: 2 }}>
                                         <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
                                             <Sparkles size={24} />
                                         </Box>
                                         <Box sx={{ flex: 1 }}>
-                                            <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a' }}>
+                                            <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                                 {topic.topic}
                                             </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+                                            <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
                                                 {topic.context}
                                             </Typography>
                                         </Box>
@@ -426,7 +446,7 @@ const ContentHub = () => {
                                             variant="contained"
                                             startIcon={<Lightbulb size={16} />}
                                             onClick={() => handleUnderstandTopic(topic)}
-                                            sx={{ borderRadius: 2, fontWeight: 600 }}
+                                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
                                         >
                                             Analyze with AI
                                         </Button>
@@ -440,12 +460,12 @@ const ContentHub = () => {
 
             {selectedTab === 2 && (
                 <Box>
-                    <Paper elevation={0} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                    <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
                         <TrendingUp size={48} color="#ccc" />
-                        <Typography variant="h6" sx={{ mt: 2, mb: 1, color: '#1a1a1a' }}>
+                        <Typography variant="h6" sx={{ mt: 2, mb: 1, color: '#1a1a1a', fontSize: { xs: '1.1rem', md: '1.25rem' } }}>
                             Search Any Topic
                         </Typography>
-                        <Typography color="text.secondary" sx={{ mb: 3, fontSize: '0.95rem' }}>
+                        <Typography color="text.secondary" sx={{ mb: 3, fontSize: { xs: '0.85rem', md: '0.95rem' } }}>
                             Enter a topic to get news articles and AI-generated insights
                         </Typography>
                         <TextField
@@ -465,16 +485,16 @@ const ContentHub = () => {
                             size="large"
                             onClick={() => query.trim() && searchNews(query)}
                             disabled={loading || !query.trim()}
-                            sx={{ borderRadius: 2, fontWeight: 600 }}
+                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.9rem', md: '1rem' } }}
                         >
                             {loading ? 'Searching...' : 'Search & Analyze'}
                         </Button>
                     </Paper>
 
                     {articles.length > 0 && (
-                        <Grid container spacing={3} sx={{ mt: 2 }}>
+                        <Grid container spacing={{ xs: 2, md: 3 }} sx={{ mt: { xs: 1, md: 2 } }}>
                             {articles.map((article, index) => (
-                                <Grid item xs={12} md={6} lg={4} key={index}>
+                                <Grid item xs={12} sm={6} lg={4} key={index}>
                                     <Card elevation={0} sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
                                         {article.urlToImage && (
                                             <CardMedia component="img" height="180" image={article.urlToImage} alt={article.title} sx={{ objectFit: 'cover' }} />
@@ -484,17 +504,17 @@ const ContentHub = () => {
                                                 <Chip label={article.category} size="small" sx={{ bgcolor: categoryColors[article.category || 'Current Affairs'], color: 'white', fontWeight: 600, fontSize: '0.7rem' }} />
                                                 <Chip label={`GD: ${article.gdRelevance}`} size="small" variant="outlined" sx={{ borderColor: article.gdRelevance === 'High' ? '#16a34a' : '#f59e0b', color: article.gdRelevance === 'High' ? '#16a34a' : '#f59e0b', fontWeight: 600, fontSize: '0.7rem' }} />
                                             </Box>
-                                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, color: '#1a1a1a' }}>
+                                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                                 {article.title}
                                             </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1 }}>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
                                                 {article.description?.substring(0, 120)}...
                                             </Typography>
-                                            <Box sx={{ display: 'flex', gap: 1 }}>
-                                                <Button size="small" variant="outlined" startIcon={<Lightbulb size={16} />} onClick={() => extractKeyPoints(index)} disabled={article.isAnalyzing} sx={{ borderRadius: 2, flex: 1, fontWeight: 600 }}>
+                                            <Box sx={{ display: 'flex', gap: { xs: 0.5, md: 1 }, flexDirection: { xs: 'column', sm: 'row' } }}>
+                                                <Button size="small" variant="outlined" startIcon={<Lightbulb size={16} />} onClick={() => extractKeyPoints(index)} disabled={article.isAnalyzing} sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
                                                     {article.isAnalyzing ? 'Analyzing...' : 'Extract Points'}
                                                 </Button>
-                                                <Button size="small" variant="contained" endIcon={<ExternalLink size={16} />} href={article.url} target="_blank" sx={{ borderRadius: 2, flex: 1, fontWeight: 600 }}>
+                                                <Button size="small" variant="contained" endIcon={<ExternalLink size={16} />} href={article.url} target="_blank" sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
                                                     Read
                                                 </Button>
                                             </Box>
@@ -512,7 +532,8 @@ const ContentHub = () => {
                 onClose={() => setShowArticleDialog(false)}
                 maxWidth="md"
                 fullWidth
-                PaperProps={{ sx: { borderRadius: 4 } }}
+                fullScreen={isMobile}
+                PaperProps={{ sx: { borderRadius: isMobile ? 0 : 4 } }}
             >
                 <DialogTitle sx={{ pb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -520,7 +541,7 @@ const ContentHub = () => {
                             <Lightbulb size={24} color="#16a34a" />
                         </Box>
                         <Box sx={{ flex: 1 }}>
-                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2 }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                 AI Analysis: Key Points
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
@@ -570,8 +591,8 @@ const ContentHub = () => {
                     )}
                 </DialogContent>
 
-                <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider', gap: 1 }}>
-                    <Button onClick={() => setShowArticleDialog(false)} variant="outlined" sx={{ fontWeight: 600, borderRadius: 2, px: 3 }}>
+                <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider', gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
+                    <Button onClick={() => setShowArticleDialog(false)} variant="outlined" sx={{ fontWeight: 600, borderRadius: 2, px: 3, width: { xs: '100%', sm: 'auto' } }}>
                         Close
                     </Button>
                     {!selectedArticle?.isAnalyzing && selectedArticle?.url && (
@@ -581,7 +602,7 @@ const ContentHub = () => {
                             href={selectedArticle.url}
                             target="_blank"
                             endIcon={<ExternalLink size={16} />}
-                            sx={{ fontWeight: 600, borderRadius: 2, px: 3 }}
+                            sx={{ fontWeight: 600, borderRadius: 2, px: 3, width: { xs: '100%', sm: 'auto' } }}
                         >
                             Read Full Article
                         </Button>
@@ -594,7 +615,8 @@ const ContentHub = () => {
                 onClose={() => setShowTopicDialog(false)}
                 maxWidth="md"
                 fullWidth
-                PaperProps={{ sx: { borderRadius: 4, maxHeight: '90vh' } }}
+                fullScreen={isMobile}
+                PaperProps={{ sx: { borderRadius: isMobile ? 0 : 4, maxHeight: '90vh' } }}
             >
                 <DialogTitle sx={{ pb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -603,7 +625,7 @@ const ContentHub = () => {
                                 <Sparkles size={24} color="#3b82f6" />
                             </Box>
                             <Box>
-                                <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2 }}>
+                                <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                     {selectedTopic?.topic}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.85rem' }}>
@@ -678,13 +700,13 @@ const ContentHub = () => {
                     )}
                 </DialogContent>
 
-                <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider', gap: 1 }}>
-                    <Button onClick={() => setShowTopicDialog(false)} variant="outlined" sx={{ fontWeight: 600, borderRadius: 2, px: 3 }}>
+                <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider', gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
+                    <Button onClick={() => setShowTopicDialog(false)} variant="outlined" sx={{ fontWeight: 600, borderRadius: 2, px: 3, width: { xs: '100%', sm: 'auto' } }}>
                         Close
                     </Button>
                     <Button
                         variant="contained"
-                        sx={{ fontWeight: 600, borderRadius: 2, px: 3 }}
+                        sx={{ fontWeight: 600, borderRadius: 2, px: 3, width: { xs: '100%', sm: 'auto' } }}
                         onClick={() => {
                             const content = `Topic: ${selectedTopic?.topic}\n\nContext: ${selectedTopic?.context}\n\nExplanation:\n${selectedTopic?.explanation}\n\nKey Points:\n${selectedTopic?.keyPoints}`;
                             navigator.clipboard.writeText(content);
