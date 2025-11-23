@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactElement } from 'react';
 import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, Tabs, Tab, Card, CardContent, CardMedia, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Alert, useMediaQuery, useTheme } from '@mui/material';
 import { Search, BookOpen, Lightbulb, ExternalLink, Sparkles, RefreshCw, TrendingUp } from 'lucide-react';
 import axios from 'axios';
@@ -61,11 +61,11 @@ const ContentHub = () => {
     const [selectedArticle, setSelectedArticle] = useState<ArticleWithInsights | null>(null);
     const [showArticleDialog, setShowArticleDialog] = useState(false);
 
-    const parseMarkdown = (text: string): JSX.Element[] => {
+    const parseMarkdown = (text: string): ReactElement[] => {
         if (!text) return [];
 
         const lines = text.split('\n');
-        const elements: JSX.Element[] = [];
+        const elements: ReactElement[] = [];
 
         lines.forEach((line, index) => {
             let formattedLine = line.replace(/\*\*(.*?)\*\*/g, '$1');
