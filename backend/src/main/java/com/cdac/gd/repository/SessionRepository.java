@@ -9,4 +9,6 @@ import java.util.List;
 @Repository
 public interface SessionRepository extends JpaRepository<Session, UUID> {
     List<Session> findByStatus(String status);
+
+    Long countByStatus(String status);
 }

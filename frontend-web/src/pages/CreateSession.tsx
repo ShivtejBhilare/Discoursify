@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Box, Paper, Typography, TextField, Button, Grid, FormControl, RadioGroup, Radio, FormControlLabel, Switch, MenuItem, Select, IconButton, Chip, CircularProgress, InputAdornment, Alert, Snackbar } from '@mui/material';
-import { Plus, Clock, Lock, Users, Copy, ArrowRight, Sparkles, Calendar as CalendarIcon, RefreshCw } from 'lucide-react';
+import { Box, Paper, Typography, TextField, Button, Grid, FormControl, RadioGroup, Radio, FormControlLabel, Switch, MenuItem, Select, Chip, CircularProgress, Alert, Snackbar } from '@mui/material';
+import { Plus, Clock, Lock, Users, Copy, ArrowRight, Sparkles, Calendar as CalendarIcon, RefreshCw, Video } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,7 @@ import { generateGDTopics } from '../services/ai';
 
 const CreateSession = () => {
     const navigate = useNavigate();
-    const { createSession, joinSession } = useSession();
+    const { createSession } = useSession();
     const { userEmail } = useAuth();
 
     const [topic, setTopic] = useState('');
@@ -59,6 +59,12 @@ const CreateSession = () => {
         }
 
         try {
+            const hostInfo = scheduleType === 'now' ? {
+                name: userEmail.split('@')[0],
+                email: userEmail,
+                isHost: true,
+            } : undefined;
+
             const sessionId = await createSession({
                 topic: topic.trim(),
                 type: sessionType,
@@ -66,16 +72,9 @@ const CreateSession = () => {
                 hostEmail: userEmail,
                 timeLimit,
                 hasWaitingRoom,
-            });
+            }, hostInfo);
 
             if (scheduleType === 'now') {
-                // Host joins their own session immediately
-                joinSession(sessionId, {
-                    name: userEmail.split('@')[0],
-                    email: userEmail,
-                    isHost: true,
-                });
-
                 setCreatedCode(sessionId);
                 setShowSuccess(true);
 
@@ -102,6 +101,7 @@ const CreateSession = () => {
             }
         } catch (error) {
             console.error('Failed to create session:', error);
+            alert(`Failed to create session: ${error instanceof Error ? error.message : String(error)}`);
             setTopicError('Failed to create session. Please try again.');
         }
     };

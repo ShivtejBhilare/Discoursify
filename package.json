@@ -5,6 +5,7 @@
     "@mui/material": "^7.3.5",
     "@supabase/supabase-js": "^2.84.0",
     "axios": "^1.13.2",
+    "firebase": "^12.6.0",
     "react-router-dom": "^7.9.6"
   }
 }

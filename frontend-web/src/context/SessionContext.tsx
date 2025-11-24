@@ -24,12 +24,13 @@ interface Session {
     participants: Participant[];
     waitingList: Participant[];
     transcript: string[];
+    description?: string;
 }
 
 interface SessionContextType {
     sessions: Session[];
     currentSession: Session | null;
-    createSession: (session: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => Promise<string>;
+    createSession: (session: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>, host?: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => Promise<string>;
     joinSession: (sessionId: string, participant: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => boolean;
     joinByCode: (code: string, participant: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => string | null;
     lockSession: (sessionId: string) => void;
@@ -82,7 +83,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         }
     }, [sessions, currentSession]);
 
-    const createSession = async (sessionData: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>) => {
+    const createSession = async (sessionData: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked'>, host?: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => {
         try {
             // Generate a code for the session
             const code = generateCode();
@@ -99,10 +100,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
             const response = await axios.post('http://localhost:8081/api/sessions', backendData);
             const newSession = response.data;
 
-            // Transform backend response to frontend model if needed
-            // (Assuming backend returns the saved session object)
-
-            // Initialize frontend-specific fields that might not be in backend response yet
+            // Initialize frontend-specific fields
             const sessionWithParticipants: Session = {
                 ...newSession,
                 participants: [],
@@ -110,6 +108,21 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
                 transcript: [],
                 isLocked: false
             };
+
+            // If host is provided, add them immediately
+            if (host) {
+                const hostParticipant: Participant = {
+                    ...host,
+                    id: `participant-${Date.now()}`,
+                    joinedAt: new Date(),
+                    speakingTime: 0,
+                    isHost: true
+                };
+                sessionWithParticipants.participants.push(hostParticipant);
+
+                // If starting now (implied by presence of host), set as current
+                setCurrentSession(sessionWithParticipants);
+            }
 
             setSessions(prev => [...prev, sessionWithParticipants]);
             return newSession.id;

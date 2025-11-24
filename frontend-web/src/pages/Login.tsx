@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Box, Button, TextField, Typography, Paper, Container, InputAdornment } from '@mui/material';
+import { Box, Button, TextField, Typography, Paper, Container, InputAdornment, Divider, Alert } from '@mui/material';
 import { Mail, Lock, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -9,12 +9,25 @@ const Login = () => {
     const { login } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [error, setError] = useState('');
 
-    const handleLogin = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (email && password) {
-            login(email);
+    const handleGoogleLogin = async () => {
+        try {
+            await login();
             navigate('/dashboard');
+        } catch (err) {
+            console.error('Login Failed:', err);
+            setError('Failed to sign in with Google');
+        }
+    };
+
+    // Keep Admin bypass for testing/admin access
+    const handleAdminLogin = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (email === 'admin@gd.com' && password === 'admin') {
+            navigate('/admin');
+        } else {
+            setError('Invalid Admin Credentials');
         }
     };
 
@@ -32,13 +45,28 @@ const Login = () => {
                         <Lock size={32} />
                     </Box>
                     <Typography variant="h4" fontWeight="bold" gutterBottom>
-                        Welcome Back
+                        Welcome to Discoursify
                     </Typography>
                     <Typography color="text.secondary" sx={{ mb: 4 }}>
-                        Enter your credentials to access your account
+                        Sign in to access your account
                     </Typography>
 
-                    <form onSubmit={handleLogin}>
+                    {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+                    <Button
+                        fullWidth
+                        variant="outlined"
+                        size="large"
+                        onClick={handleGoogleLogin}
+                        startIcon={<img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style={{ width: 20, height: 20 }} />}
+                        sx={{ py: 1.5, borderRadius: 2, fontSize: '1.1rem', textTransform: 'none', mb: 4 }}
+                    >
+                        Sign in with Google
+                    </Button>
+
+                    <Divider>OR (Admin Access)</Divider>
+
+                    <form onSubmit={handleAdminLogin} style={{ marginTop: '20px' }}>
                         <TextField
                             fullWidth
                             label="Email Address"
@@ -46,7 +74,6 @@ const Login = () => {
                             margin="normal"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            required
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -64,7 +91,6 @@ const Login = () => {
                             margin="normal"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            required
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -82,15 +108,9 @@ const Login = () => {
                             endIcon={<ArrowRight size={20} />}
                             sx={{ py: 1.5, borderRadius: 2, fontSize: '1.1rem', textTransform: 'none' }}
                         >
-                            Sign In
+                            Admin Login
                         </Button>
                     </form>
-
-                    <Box sx={{ mt: 3 }}>
-                        <Typography variant="body2" color="text.secondary">
-                            Don't have an account? <span style={{ color: '#1976d2', cursor: 'pointer', fontWeight: 600 }}>Sign up</span>
-                        </Typography>
-                    </Box>
                 </Paper>
             </Container>
         </Box>

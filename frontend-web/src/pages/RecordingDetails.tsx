@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Box, Grid, Paper, Typography, Chip, Button, Divider, List, ListItem, ListItemText, CircularProgress } from '@mui/material';
-import { Play, Download, Share2, ThumbsUp, ThumbsDown, MessageSquare, Brain, Target } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Box, Grid, Paper, Typography, Chip, Button, List, ListItem, ListItemText, CircularProgress } from '@mui/material';
+import { Play, Download, Share2, ThumbsUp, ThumbsDown, MessageSquare, Brain } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import axios from 'axios';

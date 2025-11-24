@@ -1,6 +1,5 @@
-import React from 'react';
-import { Box, Grid, Paper, Typography, Button, Chip, LinearProgress } from '@mui/material';
-import { Users, Calendar, Video, BookOpen, ArrowRight, TrendingUp, Award, Target, Clock, MessageSquare } from 'lucide-react';
+import { Box, Grid, Paper, Typography, Chip } from '@mui/material';
+import { Users, Calendar, Video, BookOpen, ArrowRight, Award, Target, Clock } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -161,7 +160,7 @@ const Dashboard = () => {
                                     cursor={{ fill: 'transparent' }}
                                 />
                                 <Bar dataKey="score" fill="#3b82f6" radius={[4, 4, 0, 0]}>
-                                    {performanceData.map((entry, index) => (
+                                    {performanceData.map((_entry, index) => (
                                         <Cell key={`cell-${index}`} fill={index === 4 ? '#3b82f6' : '#e2e8f0'} />
                                     ))}
                                 </Bar>

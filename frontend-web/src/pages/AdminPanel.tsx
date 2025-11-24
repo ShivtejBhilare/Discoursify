@@ -1,130 +1,324 @@
-import React, { useState } from 'react';
-import { Box, Grid, Paper, Typography, Chip, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, Tab, Button, TextField, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
-import { Activity, Server, Users, CheckCircle, UserPlus, Shield, Database, Zap, Settings as SettingsIcon } from 'lucide-react';
-
-const activeSessions = [
-    { id: 'S-101', topic: 'AI in Healthcare', host: 'Dr. Smith', participants: 12, status: 'Live', duration: '45m' },
-    { id: 'S-102', topic: 'Remote Work Policy', host: 'HR Dept', participants: 8, status: 'Live', duration: '15m' },
-    { id: 'S-103', topic: 'Q4 Financial Review', host: 'Finance Team', participants: 25, status: 'Starting', duration: '2m' },
-];
-
-const systemStats = [
-    { label: 'CPU Usage', value: 45, color: 'primary' },
-    { label: 'Memory', value: 62, color: 'warning' },
-    { label: 'Storage', value: 28, color: 'success' },
-];
-
-const recentUsers = [
-    { name: 'John Doe', email: 'john@example.com', joined: '2 hours ago', sessions: 5 },
-    { name: 'Jane Smith', email: 'jane@example.com', joined: '1 day ago', sessions: 3 },
-    { name: 'Mike Johnson', email: 'mike@example.com', joined: '3 days ago', sessions: 8 },
-];
+import React, { useState, useEffect } from 'react';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell, TableBody, Chip, LinearProgress, TableContainer, Card, CardContent, IconButton, Alert, Snackbar } from '@mui/material';
+import { Settings as SettingsIcon, Server, Users, CheckCircle, Activity, Database, Zap, UserPlus, RefreshCw, TrendingUp, Clock, AlertCircle, Ban, Trash2, Download } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useSession } from '../context/SessionContext';
+import * as adminApi from '../services/adminApi';
 
 const AdminPanel = () => {
     const [tabValue, setTabValue] = useState(0);
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+
+    // Data states
+    const [systemStats, setSystemStats] = useState<any>(null);
+    const [serviceHealth, setServiceHealth] = useState<any>(null);
+    const [systemHealth, setSystemHealth] = useState<any>(null);
+    const [users, setUsers] = useState<any[]>([]);
+    const [activeSessions, setActiveSessions] = useState<any[]>([]);
+    const [logs, setLogs] = useState<any[]>([]);
+    const [analytics, setAnalytics] = useState<any>(null);
+    const [autoRefresh, setAutoRefresh] = useState(true);
+
+    // Load all data
+    const loadData = async () => {
+        setLoading(true);
+        try {
+            const [stats, health, services, usersData, sessions, logsData, analyticsData] = await Promise.all([
+                adminApi.getSystemStats(),
+                adminApi.getSystemHealth(),
+                adminApi.getServiceHealth(),
+                adminApi.getAllUsers(),
+                adminApi.getActiveSessions(),
+                adminApi.getSystemLogs(),
+                adminApi.getAnalytics(),
+            ]);
+
+            setSystemStats(stats);
+            setSystemHealth(health);
+            setServiceHealth(services);
+            setUsers(usersData.users || []);
+            setActiveSessions(sessions);
+            setLogs(logsData);
+            setAnalytics(analyticsData);
+        } catch (error) {
+            console.error('Error loading admin data:', error);
+            showSnackbar('Error loading data', 'error');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadData();
+
+        // Auto-refresh every 30 seconds
+        let interval: any;
+        if (autoRefresh) {
+            interval = setInterval(loadData, 30000);
+        }
+
+        return () => {
+            if (interval) clearInterval(interval);
+        };
+    }, [autoRefresh]);
+
+    const showSnackbar = (message: string, severity: 'success' | 'error' = 'success') => {
+        setSnackbar({ open: true, message, severity });
+    };
+
+    const handleBanUser = async (userId: number, currentStatus: boolean) => {
+        try {
+            await adminApi.toggleUserBan(userId, !currentStatus);
+            showSnackbar(`User ${!currentStatus ? 'banned' : 'unbanned'} successfully`);
+            loadData();
+        } catch (error) {
+            showSnackbar('Error updating user status', 'error');
+        }
+    };
+
+    const handleEndSession = async (sessionId: string) => {
+        if (!confirm('Are you sure you want to force end this session?')) return;
+
+        try {
+            await adminApi.forceEndSession(sessionId);
+            showSnackbar('Session ended successfully');
+            loadData();
+        } catch (error) {
+            showSnackbar('Error ending session', 'error');
+        }
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status.toLowerCase()) {
+            case 'healthy': return 'success';
+            case 'warning': return 'warning';
+            case 'error': return 'error';
+            default: return 'default';
+        }
+    };
 
     return (
         <Box>
-            <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            {/* Header */}
+            <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
                 <Box>
                     <Typography variant="h4" fontWeight="bold" gutterBottom>
                         Admin Console 🛡️
                     </Typography>
                     <Typography color="text.secondary">
-                        System monitoring and session management
+                        System monitoring and management dashboard
                     </Typography>
                 </Box>
-                <Button
-                    variant="outlined"
-                    startIcon={<SettingsIcon size={18} />}
-                    onClick={() => setSettingsOpen(true)}
-                    sx={{ borderRadius: 2 }}
-                >
-                    System Settings
-                </Button>
+                <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                    <Button
+                        variant="outlined"
+                        startIcon={<RefreshCw size={18} />}
+                        onClick={loadData}
+                        disabled={loading}
+                        sx={{ borderRadius: 2 }}
+                    >
+                        Refresh
+                    </Button>
+                    <Button
+                        variant={autoRefresh ? 'contained' : 'outlined'}
+                        onClick={() => setAutoRefresh(!autoRefresh)}
+                        sx={{ borderRadius: 2 }}
+                    >
+                        Auto-Refresh: {autoRefresh ? 'ON' : 'OFF'}
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        startIcon={<SettingsIcon size={18} />}
+                        onClick={() => setSettingsOpen(true)}
+                        sx={{ borderRadius: 2 }}
+                    >
+                        Settings
+                    </Button>
+                </Box>
             </Box>
+
+            {loading && <LinearProgress sx={{ mb: 2 }} />}
 
             {/* Tabs */}
             <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-                <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)}>
+                <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="scrollable" scrollButtons="auto">
                     <Tab label="Overview" />
+                    <Tab label="Service Health" />
                     <Tab label="User Management" />
+                    <Tab label="Active Sessions" />
+                    <Tab label="Analytics" />
                     <Tab label="System Logs" />
                 </Tabs>
             </Box>
 
-            {tabValue === 0 && (
+            {/* Tab 0: Overview */}
+            {tabValue === 0 && systemStats && (
                 <>
-                    {/* System Health */}
-                    <Grid container spacing={3} sx={{ mb: 4 }}>
-                        <Grid item xs={12} md={8}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-                                    <Server size={24} color="#666" />
-                                    <Typography variant="h6" fontWeight="bold">System Health</Typography>
-                                </Box>
-                                <Grid container spacing={4}>
-                                    {systemStats.map((stat) => (
-                                        <Grid item xs={12} md={4} key={stat.label}>
-                                            <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between' }}>
-                                                <Typography variant="body2" fontWeight={600}>{stat.label}</Typography>
-                                                <Typography variant="body2" color="text.secondary">{stat.value}%</Typography>
-                                            </Box>
-                                            <LinearProgress
-                                                variant="determinate"
-                                                value={stat.value}
-                                                color={stat.color as any}
-                                                sx={{ height: 8, borderRadius: 4 }}
-                                            />
-                                        </Grid>
-                                    ))}
-                                </Grid>
-                            </Paper>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', bgcolor: '#f0fdf4' }}>
-                                <CheckCircle size={48} color="#16a34a" />
-                                <Typography variant="h5" fontWeight="bold" sx={{ mt: 2, color: '#166534' }}>All Systems Operational</Typography>
-                                <Typography variant="body2" color="#15803d" sx={{ mt: 1 }}>Last check: Just now</Typography>
-                            </Paper>
-                        </Grid>
-                    </Grid>
-
                     {/* Quick Stats */}
                     <Grid container spacing={3} sx={{ mb: 4 }}>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
                                 <Users size={32} color="#3b82f6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>1,247</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.totalUsers?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Users</Typography>
-                            </Paper>
+                                <Chip label={`${systemStats.activeUsers || 0} active`} size="small" color="success" sx={{ mt: 1 }} />
+                            </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
                                 <Activity size={32} color="#10b981" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>45</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.activeSessions || 0}</Typography>
                                 <Typography variant="body2" color="text.secondary">Active Sessions</Typography>
-                            </Paper>
+                                <Chip label="Live Now" size="small" color="error" sx={{ mt: 1 }} />
+                            </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
                                 <Database size={32} color="#8b5cf6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>8,932</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.totalSessions?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Sessions</Typography>
-                            </Paper>
+                                <Chip label={systemStats.avgSessionDuration || '0 min'} size="small" sx={{ mt: 1 }} />
+                            </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
                                 <Zap size={32} color="#f59e0b" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>99.8%</Typography>
-                                <Typography variant="body2" color="text.secondary">Uptime</Typography>
-                            </Paper>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.uptime || '0%'}</Typography>
+                                <Typography variant="body2" color="text.secondary">System Uptime</Typography>
+                                <Chip label="Operational" size="small" color="success" sx={{ mt: 1 }} />
+                            </Card>
                         </Grid>
                     </Grid>
 
-                    {/* Active Sessions */}
-                    <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Active Sessions Monitor</Typography>
+                    {/* System Health */}
+                    {systemHealth && (
+                        <Grid container spacing={3}>
+                            <Grid item xs={12} md={8}>
+                                <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+                                        <Server size={24} color="#666" />
+                                        <Typography variant="h6" fontWeight="bold">System Resources</Typography>
+                                    </Box>
+                                    <Grid container spacing={3}>
+                                        {Object.entries(systemHealth).map(([key, value]: [string, any]) => (
+                                            <Grid item xs={12} sm={6} key={key}>
+                                                <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between' }}>
+                                                    <Typography variant="body2" fontWeight={600} sx={{ textTransform: 'capitalize' }}>{key}</Typography>
+                                                    <Typography variant="body2" color="text.secondary">{value}%</Typography>
+                                                </Box>
+                                                <LinearProgress
+                                                    variant="determinate"
+                                                    value={value}
+                                                    color={value > 80 ? 'error' : value > 60 ? 'warning' : 'primary'}
+                                                    sx={{ height: 8, borderRadius: 4 }}
+                                                />
+                                            </Grid>
+                                        ))}
+                                    </Grid>
+                                </Paper>
+                            </Grid>
+                            <Grid item xs={12} md={4}>
+                                <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', bgcolor: '#f0fdf4' }}>
+                                    <CheckCircle size={48} color="#16a34a" />
+                                    <Typography variant="h5" fontWeight="bold" sx={{ mt: 2, color: '#166534' }}>All Systems Operational</Typography>
+                                    <Typography variant="body2" color="#15803d" sx={{ mt: 1 }}>Last check: Just now</Typography>
+                                </Paper>
+                            </Grid>
+                        </Grid>
+                    )}
+                </>
+            )}
+
+            {/* Tab 1: Service Health */}
+            {tabValue === 1 && serviceHealth && (
+                <Grid container spacing={3}>
+                    {Object.entries(serviceHealth).map(([service, data]: [string, any]) => (
+                        <Grid item xs={12} sm={6} md={3} key={service}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                                    <Typography variant="h6" fontWeight="bold" sx={{ textTransform: 'capitalize' }}>{service}</Typography>
+                                    <Chip
+                                        label={data.status}
+                                        size="small"
+                                        color={getStatusColor(data.status)}
+                                        icon={data.status === 'healthy' ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+                                    />
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                                    <Clock size={16} color="#666" />
+                                    <Typography variant="body2" color="text.secondary">
+                                        Response: {data.responseTime}ms
+                                    </Typography>
+                                </Box>
+                                <Typography variant="caption" color="text.secondary">
+                                    Last check: {new Date(data.lastCheck).toLocaleTimeString()}
+                                </Typography>
+                            </Card>
+                        </Grid>
+                    ))}
+                </Grid>
+            )}
+
+            {/* Tab 2: User Management */}
+            {tabValue === 2 && (
+                <>
+                    <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                        <Typography variant="h6" fontWeight="bold">User Management ({users.length} users)</Typography>
+                        <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }}>
+                            Add User
+                        </Button>
+                    </Box>
+
+                    <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                        <Table>
+                            <TableHead sx={{ bgcolor: 'grey.50' }}>
+                                <TableRow>
+                                    <TableCell>Name</TableCell>
+                                    <TableCell>Email</TableCell>
+                                    <TableCell>Joined</TableCell>
+                                    <TableCell>Sessions</TableCell>
+                                    <TableCell>Status</TableCell>
+                                    <TableCell>Actions</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {users.map((user) => (
+                                    <TableRow key={user.id} hover>
+                                        <TableCell sx={{ fontWeight: 600 }}>{user.name}</TableCell>
+                                        <TableCell>{user.email}</TableCell>
+                                        <TableCell>{user.joined}</TableCell>
+                                        <TableCell>{user.sessions}</TableCell>
+                                        <TableCell>
+                                            <Chip
+                                                label={user.status}
+                                                size="small"
+                                                color={user.status === 'active' ? 'success' : 'default'}
+                                                variant="outlined"
+                                            />
+                                        </TableCell>
+                                        <TableCell>
+                                            <IconButton
+                                                size="small"
+                                                color="error"
+                                                onClick={() => handleBanUser(user.id, user.status === 'banned')}
+                                            >
+                                                <Ban size={18} />
+                                            </IconButton>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </TableContainer>
+                </>
+            )}
+
+            {/* Tab 3: Active Sessions */}
+            {tabValue === 3 && (
+                <>
+                    <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Active Sessions Monitor ({activeSessions.length})</Typography>
                     <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
                         <Table>
                             <TableHead sx={{ bgcolor: 'grey.50' }}>
@@ -161,7 +355,13 @@ const AdminPanel = () => {
                                             />
                                         </TableCell>
                                         <TableCell>
-                                            <Chip label="Monitor" size="small" onClick={() => { }} sx={{ cursor: 'pointer' }} />
+                                            <IconButton
+                                                size="small"
+                                                color="error"
+                                                onClick={() => handleEndSession(session.id)}
+                                            >
+                                                <Trash2 size={18} />
+                                            </IconButton>
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -171,61 +371,107 @@ const AdminPanel = () => {
                 </>
             )}
 
-            {tabValue === 1 && (
+            {/* Tab 4: Analytics */}
+            {tabValue === 4 && analytics && (
+                <Grid container spacing={3}>
+                    <Grid item xs={12}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Session Trends (Last 7 Days)</Typography>
+                            <Box sx={{ height: 200, display: 'flex', alignItems: 'flex-end', gap: 2 }}>
+                                {analytics.sessionTrends?.map((day: any, index: number) => (
+                                    <Box key={index} sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                        <Typography variant="caption" sx={{ mb: 1 }}>{day.count}</Typography>
+                                        <Box
+                                            sx={{
+                                                width: '100%',
+                                                height: `${(day.count / 70) * 100}%`,
+                                                bgcolor: 'primary.main',
+                                                borderRadius: 1,
+                                                minHeight: 20
+                                            }}
+                                        />
+                                        <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+                                            {new Date(day.date).toLocaleDateString('en-US', { weekday: 'short' })}
+                                        </Typography>
+                                    </Box>
+                                ))}
+                            </Box>
+                        </Paper>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Top Topics</Typography>
+                            {analytics.topTopics?.map((topic: any, index: number) => (
+                                <Box key={index} sx={{ mb: 2 }}>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                                        <Typography variant="body2">{topic.topic}</Typography>
+                                        <Typography variant="body2" color="text.secondary">{topic.count}</Typography>
+                                    </Box>
+                                    <LinearProgress
+                                        variant="determinate"
+                                        value={(topic.count / 250) * 100}
+                                        sx={{ height: 6, borderRadius: 3 }}
+                                    />
+                                </Box>
+                            ))}
+                        </Paper>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>User Growth</Typography>
+                            <Box sx={{ height: 200, display: 'flex', alignItems: 'flex-end', gap: 1 }}>
+                                {analytics.userGrowth?.map((day: any, index: number) => (
+                                    <Box key={index} sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                        <Box
+                                            sx={{
+                                                width: '100%',
+                                                height: `${((day.count - 1100) / 200) * 100}%`,
+                                                bgcolor: 'success.main',
+                                                borderRadius: 1,
+                                                minHeight: 10
+                                            }}
+                                        />
+                                    </Box>
+                                ))}
+                            </Box>
+                            <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{analytics.userGrowth?.[analytics.userGrowth.length - 1]?.count.toLocaleString()}</Typography>
+                            <Typography variant="body2" color="text.secondary">Total Users</Typography>
+                        </Paper>
+                    </Grid>
+                </Grid>
+            )}
+
+            {/* Tab 5: System Logs */}
+            {tabValue === 5 && (
                 <>
-                    <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="h6" fontWeight="bold">User Management</Typography>
-                        <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }}>
-                            Add User
+                    <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                        <Typography variant="h6" fontWeight="bold">System Logs</Typography>
+                        <Button variant="outlined" startIcon={<Download size={18} />} sx={{ borderRadius: 2 }}>
+                            Export Logs
                         </Button>
                     </Box>
-
-                    <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
-                        <Table>
-                            <TableHead sx={{ bgcolor: 'grey.50' }}>
-                                <TableRow>
-                                    <TableCell>Name</TableCell>
-                                    <TableCell>Email</TableCell>
-                                    <TableCell>Joined</TableCell>
-                                    <TableCell>Sessions</TableCell>
-                                    <TableCell>Role</TableCell>
-                                    <TableCell>Actions</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {recentUsers.map((user, i) => (
-                                    <TableRow key={i} hover>
-                                        <TableCell sx={{ fontWeight: 600 }}>{user.name}</TableCell>
-                                        <TableCell>{user.email}</TableCell>
-                                        <TableCell>{user.joined}</TableCell>
-                                        <TableCell>{user.sessions}</TableCell>
-                                        <TableCell>
-                                            <Chip label="User" size="small" variant="outlined" />
-                                        </TableCell>
-                                        <TableCell>
-                                            <Button size="small" variant="outlined" sx={{ borderRadius: 1, mr: 1 }}>Edit</Button>
-                                            <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 1 }}>Remove</Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
+                    <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                        <Box sx={{ fontFamily: 'monospace', fontSize: '0.85rem', bgcolor: '#1e1e1e', color: '#d4d4d4', p: 2, borderRadius: 2, maxHeight: 500, overflow: 'auto' }}>
+                            {logs.map((log, index) => (
+                                <Box key={index} sx={{ mb: 1, display: 'flex', gap: 2 }}>
+                                    <Typography component="span" sx={{ color: '#808080' }}>
+                                        [{new Date(log.timestamp).toLocaleTimeString()}]
+                                    </Typography>
+                                    <Typography component="span" sx={{
+                                        color: log.level === 'ERROR' ? '#f87171' : log.level === 'WARN' ? '#fbbf24' : '#4ade80',
+                                        minWidth: 50
+                                    }}>
+                                        {log.level}:
+                                    </Typography>
+                                    <Typography component="span">{log.message}</Typography>
+                                    <Typography component="span" sx={{ color: '#808080', ml: 'auto' }}>
+                                        [{log.source}]
+                                    </Typography>
+                                </Box>
+                            ))}
+                        </Box>
+                    </Paper>
                 </>
-            )}
-
-            {tabValue === 2 && (
-                <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
-                    <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>System Logs</Typography>
-                    <Box sx={{ fontFamily: 'monospace', fontSize: '0.85rem', bgcolor: '#1e1e1e', color: '#d4d4d4', p: 2, borderRadius: 2, maxHeight: 400, overflow: 'auto' }}>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:45:32] INFO: Session S-101 started</Box>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:44:15] INFO: User john@example.com logged in</Box>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:43:02] INFO: Database backup completed</Box>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:40:18] INFO: Session S-100 ended</Box>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:38:45] WARN: High memory usage detected (62%)</Box>
-                        <Box sx={{ mb: 1 }}>[2025-11-23 10:35:12] INFO: User jane@example.com joined session S-102</Box>
-                    </Box>
-                </Paper>
             )}
 
             {/* Settings Dialog */}
@@ -241,6 +487,18 @@ const AdminPanel = () => {
                     <Button variant="contained" onClick={() => setSettingsOpen(false)}>Save Changes</Button>
                 </DialogActions>
             </Dialog>
+
+            {/* Snackbar */}
+            <Snackbar
+                open={snackbar.open}
+                autoHideDuration={3000}
+                onClose={() => setSnackbar({ ...snackbar, open: false })}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            >
+                <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, open: false })}>
+                    {snackbar.message}
+                </Alert>
+            </Snackbar>
         </Box>
     );
 };

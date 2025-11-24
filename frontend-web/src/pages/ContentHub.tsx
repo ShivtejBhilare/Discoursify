@@ -46,7 +46,6 @@ interface GDTopic {
 const ContentHub = () => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-    const isTablet = useMediaQuery(theme.breakpoints.down('md'));
 
     const [query, setQuery] = useState('');
     const [articles, setArticles] = useState<ArticleWithInsights[]>([]);
