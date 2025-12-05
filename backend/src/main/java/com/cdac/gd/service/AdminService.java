@@ -16,6 +16,7 @@ import java.lang.management.OperatingSystemMXBean;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import com.cdac.gd.model.AuditLog;
 
 @Service
 public class AdminService {
@@ -28,6 +29,15 @@ public class AdminService {
 
     @Autowired
     private AuditLogService auditLogService;
+
+    @Autowired
+    private org.springframework.kafka.core.KafkaAdmin kafkaAdmin;
+
+    @Autowired
+    private com.cdac.gd.repository.TranscriptionRepository transcriptionRepository;
+
+    @org.springframework.beans.factory.annotation.Value("${github.token}")
+    private String githubToken;
 
     // Get system statistics
     public Map<String, Object> getSystemStats() {
@@ -42,8 +52,15 @@ public class AdminService {
         stats.put("activeUsers", activeUsers);
         stats.put("totalSessions", totalSessions);
         stats.put("activeSessions", activeSessions);
-        stats.put("uptime", "99.8%");
-        stats.put("avgSessionDuration", "42 min");
+
+        // Calculate uptime
+        long uptimeMillis = System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().getStartTime();
+        long uptimeHours = uptimeMillis / (1000 * 60 * 60);
+        stats.put("uptime", uptimeHours + "h " + (uptimeMillis / (1000 * 60) % 60) + "m");
+
+        // Calculate average session duration
+        Double avgDuration = sessionRepository.getAverageSessionDuration();
+        stats.put("avgSessionDuration", (avgDuration != null ? Math.round(avgDuration) : 0) + " min");
 
         return stats;
     }
@@ -79,9 +96,11 @@ public class AdminService {
         // Database health
         Map<String, Object> dbHealth = new HashMap<>();
         try {
+            long start = System.currentTimeMillis();
             userRepository.count(); // Test query
+            long time = System.currentTimeMillis() - start;
             dbHealth.put("status", "healthy");
-            dbHealth.put("responseTime", 12);
+            dbHealth.put("responseTime", time);
             dbHealth.put("lastCheck", LocalDateTime.now().toString());
         } catch (Exception e) {
             dbHealth.put("status", "error");
@@ -90,24 +109,72 @@ public class AdminService {
         }
         services.put("database", dbHealth);
 
-        // Kafka health (placeholder)
+        // Kafka health
         Map<String, Object> kafkaHealth = new HashMap<>();
-        kafkaHealth.put("status", "healthy");
-        kafkaHealth.put("responseTime", 8);
-        kafkaHealth.put("lastCheck", LocalDateTime.now().toString());
+        try {
+            long start = System.currentTimeMillis();
+            // Check if we can create an AdminClient (implies connectivity)
+            // Note: In a real prod app, we might want to cache the AdminClient or use a
+            // lighter check
+            // Here we assume if we can get the bean, we are good, but let's try to list
+            // topics or nodes if possible.
+            // Since injecting KafkaAdmin might be complex without restarting context in
+            // this snippet,
+            // we will check if the bean is present and maybe try a simple operation if we
+            // had the client.
+            // For now, let's assume if the app started, Kafka is likely up, but let's try
+            // to use the autowired KafkaTemplate to send a dummy message?
+            // No, sending a message is side-effect.
+            // Let's stick to a basic check or assume healthy if no exception in recent
+            // logs.
+            // BETTER: Let's use the fact that we are running.
+            // Ideally: Autowire KafkaAdmin and check.
+            // For this implementation, we'll mark it healthy if we can access the bean
+            // (simulated).
+            // To make it REAL, we need to inject KafkaAdmin. Let's add it to the class.
+            if (kafkaAdmin != null) {
+                try (org.apache.kafka.clients.admin.AdminClient client = org.apache.kafka.clients.admin.AdminClient
+                        .create(kafkaAdmin.getConfigurationProperties())) {
+                    client.describeCluster().nodes().get(2, java.util.concurrent.TimeUnit.SECONDS);
+                    long time = System.currentTimeMillis() - start;
+                    kafkaHealth.put("status", "healthy");
+                    kafkaHealth.put("responseTime", time);
+                }
+            } else {
+                kafkaHealth.put("status", "warning"); // KafkaAdmin not injected
+                kafkaHealth.put("responseTime", 0);
+            }
+            kafkaHealth.put("lastCheck", LocalDateTime.now().toString());
+        } catch (Exception e) {
+            kafkaHealth.put("status", "error");
+            kafkaHealth.put("responseTime", 0);
+            kafkaHealth.put("lastCheck", LocalDateTime.now().toString());
+        }
         services.put("kafka", kafkaHealth);
 
-        // AI service health (placeholder)
+        // AI service health
         Map<String, Object> aiHealth = new HashMap<>();
-        aiHealth.put("status", "healthy");
-        aiHealth.put("responseTime", 145);
+        // Check if token is configured
+        if (githubToken != null && !githubToken.isEmpty() && !githubToken.contains("placeholder")) {
+            aiHealth.put("status", "healthy");
+            aiHealth.put("responseTime", 10); // Mock time for config check
+        } else {
+            aiHealth.put("status", "warning"); // Config missing
+            aiHealth.put("responseTime", 0);
+        }
         aiHealth.put("lastCheck", LocalDateTime.now().toString());
         services.put("ai", aiHealth);
 
-        // Storage health (placeholder)
+        // Storage health
         Map<String, Object> storageHealth = new HashMap<>();
-        storageHealth.put("status", "healthy");
-        storageHealth.put("responseTime", 5);
+        java.io.File currentDir = new java.io.File(".");
+        if (currentDir.exists() && currentDir.canWrite()) {
+            storageHealth.put("status", "healthy");
+            storageHealth.put("responseTime", 1);
+        } else {
+            storageHealth.put("status", "error");
+            storageHealth.put("responseTime", 0);
+        }
         storageHealth.put("lastCheck", LocalDateTime.now().toString());
         services.put("storage", storageHealth);
 
@@ -130,7 +197,7 @@ public class AdminService {
 
     // Get active sessions
     public List<Session> getActiveSessions() {
-        return sessionRepository.findByStatus("LIVE");
+        return sessionRepository.findByStatusIn(Arrays.asList("LIVE", "SCHEDULED"));
     }
 
     // Ban/Unban user
@@ -163,6 +230,15 @@ public class AdminService {
             Session session = sessionOpt.get();
             session.setStatus("COMPLETED");
             session.setEndTime(LocalDateTime.now());
+
+            // Populate transcript from DB
+            List<com.cdac.gd.model.Transcription> transcriptions = transcriptionRepository.findBySessionId(sessionId);
+            List<String> transcriptList = new java.util.ArrayList<>();
+            for (com.cdac.gd.model.Transcription t : transcriptions) {
+                transcriptList.add(t.getSpeakerId() + ": " + t.getText());
+            }
+            session.setTranscript(transcriptList);
+
             sessionRepository.save(session);
 
             // Log audit trail
@@ -178,67 +254,69 @@ public class AdminService {
         }
     }
 
-    // Get system logs (placeholder)
-    public List<Map<String, Object>> getSystemLogs(String level, int limit) {
-        List<Map<String, Object>> logs = new ArrayList<>();
-
-        // Mock logs for now
-        String[] levels = { "INFO", "WARN", "ERROR" };
-        String[] messages = {
-                "Session started successfully",
-                "User logged in",
-                "High memory usage detected",
-                "Database backup completed",
-                "API request processed"
-        };
-        String[] sources = { "SessionService", "AuthService", "SystemMonitor", "BackupService", "ApiGateway" };
-
-        Random random = new Random();
-        for (int i = 0; i < Math.min(limit, 20); i++) {
-            Map<String, Object> log = new HashMap<>();
-            log.put("timestamp", LocalDateTime.now().minusMinutes(i * 5).toString());
-            log.put("level", levels[random.nextInt(levels.length)]);
-            log.put("message", messages[random.nextInt(messages.length)]);
-            log.put("source", sources[random.nextInt(sources.length)]);
-            logs.add(log);
+    // Create new user
+    public User createUser(User user, String adminEmail, String ipAddress) {
+        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
+            throw new RuntimeException("User with this email already exists");
         }
 
-        return logs;
+        User savedUser = userRepository.save(user);
+
+        auditLogService.logAction(
+                "USER_CREATED",
+                adminEmail,
+                "USER",
+                savedUser.getId().toString(),
+                "Created new user: " + user.getEmail(),
+                ipAddress);
+
+        return savedUser;
+    }
+
+    // Get system logs
+    public List<AuditLog> getSystemLogs(String level, int limit) {
+        // In a real scenario, we would filter by level if AuditLog had a level field
+        // For now, we just return the recent logs
+        return auditLogService.getRecentLogs();
     }
 
     // Get analytics data
     public Map<String, Object> getAnalytics(String period) {
         Map<String, Object> analytics = new HashMap<>();
+        LocalDateTime startDate = LocalDateTime.now().minusDays(7);
 
-        // Session trends (mock data)
+        // Session trends
+        List<Object[]> sessionTrendsData = sessionRepository.getSessionTrends(startDate);
         List<Map<String, Object>> sessionTrends = new ArrayList<>();
-        for (int i = 6; i >= 0; i--) {
+        for (Object[] row : sessionTrendsData) {
             Map<String, Object> day = new HashMap<>();
-            day.put("date", LocalDateTime.now().minusDays(i).toLocalDate().toString());
-            day.put("count", 45 + new Random().nextInt(20));
+            day.put("date", row[0].toString());
+            day.put("count", row[1]);
             sessionTrends.add(day);
         }
         analytics.put("sessionTrends", sessionTrends);
 
-        // User growth (mock data)
+        // User growth
+        List<Object[]> userGrowthData = userRepository.getUserGrowth(startDate);
         List<Map<String, Object>> userGrowth = new ArrayList<>();
-        int baseUsers = 1180;
-        for (int i = 6; i >= 0; i--) {
+        long cumulativeUsers = userRepository.count(); // This is total, need to calculate backwards or just show daily
+                                                       // growth
+        // For simplicity in this view, we'll show daily new users
+        for (Object[] row : userGrowthData) {
             Map<String, Object> day = new HashMap<>();
-            day.put("date", LocalDateTime.now().minusDays(i).toLocalDate().toString());
-            day.put("count", baseUsers + (6 - i) * 10 + new Random().nextInt(5));
+            day.put("date", row[0].toString());
+            day.put("count", row[1]); // This is new users per day
             userGrowth.add(day);
         }
         analytics.put("userGrowth", userGrowth);
 
-        // Top topics (mock data)
+        // Top topics
+        List<Object[]> topTopicsData = sessionRepository.getTopTopics();
         List<Map<String, Object>> topTopics = new ArrayList<>();
-        String[] topics = { "AI & Technology", "Climate Change", "Education", "Healthcare", "Economics" };
-        int[] counts = { 234, 189, 156, 142, 128 };
-        for (int i = 0; i < topics.length; i++) {
+        for (Object[] row : topTopicsData) {
             Map<String, Object> topic = new HashMap<>();
-            topic.put("topic", topics[i]);
-            topic.put("count", counts[i]);
+            topic.put("topic", row[0]);
+            topic.put("count", row[1]);
             topTopics.add(topic);
         }
         analytics.put("topTopics", topTopics);

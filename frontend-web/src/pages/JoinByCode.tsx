@@ -23,7 +23,7 @@ const JoinByCode = () => {
         setLoading(true);
         setError('');
 
-        const sessionId = joinByCode(code, {
+        const sessionId = await joinByCode(code, {
             name: userEmail.split('@')[0],
             email: userEmail,
             isHost: false,

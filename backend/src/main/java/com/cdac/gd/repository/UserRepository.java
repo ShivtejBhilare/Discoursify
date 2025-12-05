@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -17,4 +18,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Long countByStatus(String status);
 
     Page<User> findByNameContainingOrEmailContaining(String name, String email, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("SELECT DATE(u.createdAt) as date, COUNT(u) as count FROM User u WHERE u.createdAt >= :startDate GROUP BY DATE(u.createdAt) ORDER BY date")
+    List<Object[]> getUserGrowth(java.time.LocalDateTime startDate);
 }

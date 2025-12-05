@@ -1,24 +1,11 @@
+import { useState, useEffect } from 'react';
 import { Box, Grid, Paper, Typography, Chip } from '@mui/material';
 import { Users, Calendar, Video, BookOpen, ArrowRight, Award, Target, Clock } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-
-const performanceData = [
-    { name: 'Session 1', score: 85, confidence: 90 },
-    { name: 'Session 2', score: 65, confidence: 70 },
-    { name: 'Session 3', score: 92, confidence: 88 },
-    { name: 'Session 4', score: 78, confidence: 82 },
-    { name: 'Session 5', score: 88, confidence: 95 },
-];
-
-const progressData = [
-    { month: 'Jul', score: 65 },
-    { month: 'Aug', score: 72 },
-    { month: 'Sep', score: 78 },
-    { month: 'Oct', score: 85 },
-    { month: 'Nov', score: 88 },
-];
+import { useSession } from '../context/SessionContext';
+import axios from 'axios';
 
 const StatCard = ({ title, value, subtext, icon, color }: any) => (
     <Paper elevation={0} sx={{ p: 3, borderRadius: 4, height: '100%', border: '1px solid', borderColor: 'divider' }}>
@@ -59,6 +46,93 @@ const ActionCard = ({ title, desc, icon, color, onClick }: any) => (
 const Dashboard = () => {
     const navigate = useNavigate();
     const { userEmail } = useAuth();
+    const { sessions } = useSession();
+    const [stats, setStats] = useState<any>(null);
+    const [recentSessions, setRecentSessions] = useState<any[]>([]);
+    const [performanceData, setPerformanceData] = useState<any[]>([]);
+    const [progressData, setProgressData] = useState<any[]>([]);
+
+    useEffect(() => {
+        const fetchData = async () => {
+            if (!userEmail) return;
+
+            try {
+                // Fetch user reports
+                const reportsRes = await axios.get(`${import.meta.env.VITE_API_URL}/reports/user/${userEmail}`);
+                const reports = reportsRes.data;
+
+                // Calculate Stats
+                const meetingsJoined = sessions.filter(s => s.participants.some(p => p.email === userEmail)).length;
+
+                // Calculate total hours (approximate based on session duration or 30m default)
+                // Since we don't track exact duration per user yet, we'll estimate
+                const totalHours = (meetingsJoined * 0.5).toFixed(1);
+
+                // Parse scores from reports
+                const scores = reports.map((r: any) => {
+                    const match = r.content.match(/\*\*Score\*\*: (\d+(\.\d+)?)\/10/);
+                    return match ? parseFloat(match[1]) * 10 : 0; // Convert to percentage
+                }).filter((s: number) => s > 0);
+
+                const avgScore = scores.length > 0
+                    ? (scores.reduce((a: number, b: number) => a + b, 0) / scores.length).toFixed(1)
+                    : 0;
+
+                setStats({
+                    meetingsJoined,
+                    avgConfidence: avgScore, // Using score as proxy for confidence for now
+                    participationScore: avgScore,
+                    totalHours
+                });
+
+                // Recent Sessions Data
+                const userSessions = sessions
+                    .filter(s => s.participants.some(p => p.email === userEmail))
+                    .sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime())
+                    .slice(0, 3)
+                    .map(s => {
+                        const report = reports.find((r: any) => r.sessionId === s.id);
+                        const scoreMatch = report?.content.match(/\*\*Score\*\*: (\d+(\.\d+)?)\/10/);
+                        const score = scoreMatch ? parseFloat(scoreMatch[1]) * 10 : 0;
+
+                        return {
+                            title: s.topic,
+                            date: s.startTime ? new Date(s.startTime).toLocaleDateString() : 'N/A',
+                            duration: `${s.timeLimit}m`,
+                            score: score || 'N/A',
+                            status: s.status,
+                            color: s.status === 'COMPLETED' ? 'success' : 'primary'
+                        };
+                    });
+                setRecentSessions(userSessions);
+
+                // Performance Chart Data (Last 5 sessions)
+                const chartData = reports
+                    .sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                    .slice(-5)
+                    .map((r: any, i: number) => {
+                        const match = r.content.match(/\*\*Score\*\*: (\d+(\.\d+)?)\/10/);
+                        const score = match ? parseFloat(match[1]) * 10 : 0;
+                        return { name: `Session ${i + 1}`, score, confidence: score }; // Mock confidence for now
+                    });
+                setPerformanceData(chartData);
+
+                // Progress Data (Mock monthly for now as we don't have long history)
+                setProgressData([
+                    { month: 'Jul', score: 65 },
+                    { month: 'Aug', score: 72 },
+                    { month: 'Sep', score: 78 },
+                    { month: 'Oct', score: 85 },
+                    { month: 'Nov', score: Number(avgScore) || 88 },
+                ]);
+
+            } catch (error) {
+                console.error('Error fetching dashboard data:', error);
+            }
+        };
+
+        fetchData();
+    }, [userEmail, sessions]);
 
     return (
         <Box>
@@ -74,16 +148,16 @@ const Dashboard = () => {
             {/* Stats Row */}
             <Grid container spacing={3} sx={{ mb: 4 }}>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Meetings Joined" value="12" subtext="+3 this month" icon={<Users size={20} />} color="#3b82f6" />
+                    <StatCard title="Meetings Joined" value={stats?.meetingsJoined || 0} subtext="Total" icon={<Users size={20} />} color="#3b82f6" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Avg Confidence" value="87.4%" subtext="+2.4%" icon={<Target size={20} />} color="#10b981" />
+                    <StatCard title="Avg Score" value={`${stats?.avgConfidence || 0}%`} subtext="Overall" icon={<Target size={20} />} color="#10b981" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Participation Score" value="92.9%" subtext="High" icon={<Award size={20} />} color="#8b5cf6" />
+                    <StatCard title="Participation Score" value={`${stats?.participationScore || 0}%`} subtext="High" icon={<Award size={20} />} color="#8b5cf6" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Total Hours" value="18.5h" subtext="This month" icon={<Clock size={20} />} color="#f59e0b" />
+                    <StatCard title="Total Hours" value={`${stats?.totalHours || 0}h`} subtext="Approx." icon={<Clock size={20} />} color="#f59e0b" />
                 </Grid>
             </Grid>
 
@@ -105,6 +179,7 @@ const Dashboard = () => {
                         desc="Plan your next discussion"
                         icon={<Calendar size={24} />}
                         color="#10b981"
+                        onClick={() => navigate('/create-session')}
                     />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
@@ -161,13 +236,13 @@ const Dashboard = () => {
                                 />
                                 <Bar dataKey="score" fill="#3b82f6" radius={[4, 4, 0, 0]}>
                                     {performanceData.map((_entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={index === 4 ? '#3b82f6' : '#e2e8f0'} />
+                                        <Cell key={`cell-${index}`} fill={index === performanceData.length - 1 ? '#3b82f6' : '#e2e8f0'} />
                                     ))}
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>
                         <Box sx={{ mt: 2, textAlign: 'center' }}>
-                            <Typography variant="h4" fontWeight="bold" color="primary">88%</Typography>
+                            <Typography variant="h4" fontWeight="bold" color="primary">{stats?.avgConfidence || 0}%</Typography>
                             <Typography variant="body2" color="text.secondary">Average Score (Last 5 Sessions)</Typography>
                         </Box>
                     </Paper>
@@ -177,11 +252,7 @@ const Dashboard = () => {
                 <Grid item xs={12}>
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Recent Sessions</Typography>
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        {[
-                            { title: 'The Impact of AI on Employment', date: 'Nov 22, 2025', duration: '45m', score: 92, status: 'Completed', color: 'success' },
-                            { title: 'Future of Remote Work', date: 'Nov 20, 2025', duration: '30m', score: 85, status: 'Completed', color: 'success' },
-                            { title: 'Social Media Ethics', date: 'Nov 18, 2025', duration: '38m', score: 88, status: 'Analyzed', color: 'primary' },
-                        ].map((session, i) => (
+                        {recentSessions.length > 0 ? recentSessions.map((session, i) => (
                             <Paper key={i} elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <Box sx={{ flex: 1 }}>
                                     <Typography fontWeight="600" variant="subtitle1">{session.title}</Typography>
@@ -198,7 +269,9 @@ const Dashboard = () => {
                                     <Chip label={session.status} color={session.color as any} size="small" variant="outlined" />
                                 </Box>
                             </Paper>
-                        ))}
+                        )) : (
+                            <Typography color="text.secondary" align="center">No recent sessions found.</Typography>
+                        )}
                     </Box>
                 </Grid>
             </Grid>

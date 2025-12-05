@@ -1,0 +1,112 @@
+﻿[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------------< com.cdac:ai-gd-platform >-----------------------
+[INFO] Building ai-gd-platform 0.0.1-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ ai-gd-platform ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ ai-gd-platform ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 26 source files with javac [debug parameters release 17] to target\classes
+[INFO] Annotation processing is enabled because one or more processors were found
+  on the class path. A future release of javac may disable annotation processing
+  unless at least one processor is specified by name (-processor), or a search
+  path is specified (--processor-path, --processor-module-path), or annotation
+  processing is enabled explicitly (-proc:only, -proc:full).
+  Use -Xlint:-options to suppress this message.
+  Use -proc:none to disable annotation processing.
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[175,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[175,20] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[177,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[177,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[178,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[178,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[179,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[179,30] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[180,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[180,30] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[181,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[181,52] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[182,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[182,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[183,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[183,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[184,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[184,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[185,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[185,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[186,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[186,38] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[188,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[188,28] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[189,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[189,28] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[190,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[190,17] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[191,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[191,17] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,18] <identifier> expected
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,19] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[193,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[193,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[425,2] reached end of file while parsing
+[INFO] 36 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  3.628 s
+[INFO] Finished at: 2025-11-24T23:24:47+05:30
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project ai-gd-platform: Compilation failure: Compilation failure: 
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[175,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[175,20] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[177,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[177,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[178,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[178,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[179,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[179,30] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[180,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[180,30] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[181,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[181,52] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[182,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[182,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[183,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[183,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[184,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[184,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[185,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[185,39] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[186,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[186,38] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[188,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[188,28] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[189,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[189,28] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[190,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[190,17] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[191,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[191,17] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,18] <identifier> expected
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[192,19] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[193,1] illegal start of expression
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[193,25] not a statement
+[ERROR] /D:/Programming/CDAC/Project/backend/src/main/java/com/cdac/gd/service/AdminService.java:[425,2] reached end of file while parsing
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

@@ -1,10 +1,10 @@
 import { useState, useEffect, type ReactElement } from 'react';
-import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, Tabs, Tab, Card, CardContent, CardMedia, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Alert, useMediaQuery, useTheme } from '@mui/material';
-import { Search, BookOpen, Lightbulb, ExternalLink, Sparkles, RefreshCw, TrendingUp } from 'lucide-react';
+import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, Tabs, Tab, Card, CardContent, CardMedia, Select, MenuItem, FormControl, InputLabel, Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress, Alert, useMediaQuery, useTheme, Skeleton, Accordion, AccordionSummary, AccordionDetails, Snackbar, IconButton } from '@mui/material';
+import { Search, BookOpen, Lightbulb, ExternalLink, Sparkles, RefreshCw, TrendingUp, MessageSquare, Send, CheckCircle, AlertCircle, Quote, ThumbsUp, ThumbsDown, Zap, Book, Shield, ChevronDown, Copy, Wand2 } from 'lucide-react';
 import axios from 'axios';
-import { analyzeNews, generateGDTopics, explainTopic, generateKeyPoints } from '../services/ai';
+import { analyzeNews, generateGDTopics, explainTopic, generateKeyPoints, generateDebateMotion, evaluateArgument, getWordDefinition, generatePhrase } from '../services/ai';
 
-const NEWS_API_KEY = '6376163a8aea44618e5a0ed725aec3b1';
+
 
 const categories = ['All', 'Business', 'Technology', 'Politics', 'Health', 'Science'];
 const dateFilters = ['Today', 'This Week', 'This Month'];
@@ -48,6 +48,7 @@ const ContentHub = () => {
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
     const [query, setQuery] = useState('');
+    const [topicQuery, setTopicQuery] = useState('');
     const [articles, setArticles] = useState<ArticleWithInsights[]>([]);
     const [gdTopics, setGdTopics] = useState<GDTopic[]>([]);
     const [selectedTab, setSelectedTab] = useState(0);
@@ -59,6 +60,19 @@ const ContentHub = () => {
     const [showTopicDialog, setShowTopicDialog] = useState(false);
     const [selectedArticle, setSelectedArticle] = useState<ArticleWithInsights | null>(null);
     const [showArticleDialog, setShowArticleDialog] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    // Debate Practice State
+    const [showDebateDialog, setShowDebateDialog] = useState(false);
+    const [debateMotion, setDebateMotion] = useState('');
+    const [debateArgument, setDebateArgument] = useState('');
+    const [debateFeedback, setDebateFeedback] = useState<any>(null);
+    const [isDebateLoading, setIsDebateLoading] = useState(false);
+
+    // AI Dictionary State
+    const [dictionaryQuery, setDictionaryQuery] = useState('');
+    const [wordData, setWordData] = useState<any>(null);
+    const [isDictionaryLoading, setIsDictionaryLoading] = useState(false);
 
     const parseMarkdown = (text: string): ReactElement[] => {
         if (!text) return [];
@@ -110,29 +124,21 @@ const ContentHub = () => {
     const detectGDRelevance = (article: Article): string => {
         const text = `${article.title} ${article.description}`.toLowerCase();
         if (text.includes('debate') || text.includes('controversy') || text.includes('impact')) return 'High';
-        if (text.includes('trend') || text.includes('change') || text.includes('future')) return 'Medium';
-        return 'Low';
+        return 'Medium';
     };
 
-    const searchNews = async (searchQuery?: string, category?: string) => {
+    const searchNews = async (searchQuery = query, category = selectedCategory) => {
         setLoading(true);
+        setError(null);
         try {
-            const categoryParam = category && category !== 'All' ? `&category=${category.toLowerCase()}` : '';
-            const queryParam = searchQuery || query || 'current affairs technology business';
-
-            const now = new Date();
-            let fromDate = new Date();
-            if (dateFilter === 'Today') {
-                fromDate.setDate(now.getDate() - 1);
-            } else if (dateFilter === 'This Week') {
-                fromDate.setDate(now.getDate() - 7);
-            } else {
-                fromDate.setDate(now.getDate() - 30);
+            const API_URL = import.meta.env.VITE_API_URL || '/api';
+            let url = `${API_URL}/content/news?query=${searchQuery}`;
+            // If no specific query, use headlines endpoint for better relevance
+            if (!searchQuery.trim()) {
+                url = `${API_URL}/content/headlines?category=${category}`;
             }
 
-            const response = await axios.get(
-                `https://newsapi.org/v2/everything?q=${queryParam}${categoryParam}&from=${fromDate.toISOString()}&sortBy=publishedAt&language=en&pageSize=12&apiKey=${NEWS_API_KEY}`
-            );
+            const response = await axios.get(url);
 
             if (response.data.articles) {
                 const enrichedArticles = response.data.articles.map((article: Article) => ({
@@ -141,14 +147,26 @@ const ContentHub = () => {
                     isAnalyzing: false,
                     category: detectCategory(article),
                     gdRelevance: detectGDRelevance(article)
-                }));
+                })).sort((a: ArticleWithInsights, b: ArticleWithInsights) => {
+                    if (a.gdRelevance === 'High' && b.gdRelevance !== 'High') return -1;
+                    if (a.gdRelevance !== 'High' && b.gdRelevance === 'High') return 1;
+                    return 0;
+                });
                 setArticles(enrichedArticles);
+            } else {
+                setArticles([]);
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error fetching news:', error);
+            setError(error.message || 'Failed to fetch news');
         } finally {
             setLoading(false);
         }
+    };
+
+    const searchTopic = async (tQuery: string) => {
+        // Reuse searchNews but force the query
+        await searchNews(tQuery, 'All');
     };
 
     const extractKeyPoints = async (index: number) => {
@@ -211,28 +229,107 @@ const ContentHub = () => {
         }
     };
 
+    const handleDebate = async (article: ArticleWithInsights) => {
+        setDebateMotion('');
+        setDebateArgument('');
+        setDebateFeedback(null);
+        setShowDebateDialog(true);
+        setIsDebateLoading(true);
+
+        try {
+            const content = article.content || article.description || article.title;
+            const motion = await generateDebateMotion(content);
+            setDebateMotion(motion);
+        } catch (error) {
+            console.error('Error generating motion:', error);
+            setDebateMotion('This house believes that the topic discussed in the article is significant.');
+        } finally {
+            setIsDebateLoading(false);
+        }
+    };
+
+    const handleSubmitArgument = async () => {
+        if (!debateArgument.trim()) return;
+
+        setIsDebateLoading(true);
+        try {
+            const feedback = await evaluateArgument(debateMotion, debateArgument);
+            setDebateFeedback(feedback);
+        } catch (error) {
+            console.error('Error evaluating argument:', error);
+        } finally {
+            setIsDebateLoading(false);
+        }
+    };
+
     const handleUnderstandTopic = async (topic: GDTopic) => {
         setSelectedTopic({ ...topic, isLoading: true });
         setShowTopicDialog(true);
 
-        const [explanation, keyPoints] = await Promise.all([
-            explainTopic(topic.topic),
-            generateKeyPoints(topic.topic)
-        ]);
+        try {
+            const explanation = await explainTopic(topic.topic);
+            const keyPoints = await generateKeyPoints(topic.topic);
 
-        setSelectedTopic({
-            ...topic,
-            explanation: explanation || 'Unable to generate explanation.',
-            keyPoints: keyPoints || 'Unable to generate key points.',
-            isLoading: false
-        });
+            setSelectedTopic(prev => prev ? {
+                ...prev,
+                explanation,
+                keyPoints,
+                isLoading: false
+            } : null);
+        } catch (error) {
+            console.error('Error analyzing topic:', error);
+            setSelectedTopic(prev => prev ? { ...prev, isLoading: false } : null);
+        }
     };
 
-    useEffect(() => {
-        searchNews('group discussion current affairs technology business policy');
-        loadGDTopics();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const [dictionaryError, setDictionaryError] = useState<string | null>(null);
+
+    // Phrase Bank State
+    const [snackbarOpen, setSnackbarOpen] = useState(false);
+    const [snackbarMessage, setSnackbarMessage] = useState('');
+    const [showPhraseGenDialog, setShowPhraseGenDialog] = useState(false);
+    const [phraseContext, setPhraseContext] = useState('');
+    const [phraseIntent, setPhraseIntent] = useState('Professional');
+    const [generatedPhrase, setGeneratedPhrase] = useState('');
+    const [isPhraseGenLoading, setIsPhraseGenLoading] = useState(false);
+
+    const handleCopyPhrase = (text: string) => {
+        navigator.clipboard.writeText(text);
+        setSnackbarMessage('Phrase copied to clipboard!');
+        setSnackbarOpen(true);
+    };
+
+    const handleGeneratePhrase = async () => {
+        if (!phraseContext.trim()) return;
+        setIsPhraseGenLoading(true);
+        setGeneratedPhrase('');
+        try {
+            const result = await generatePhrase(phraseContext, phraseIntent);
+            setGeneratedPhrase(result.phrase || result); // Handle if returns object or string
+        } catch (error) {
+            console.error("Phrase Gen Error", error);
+            setGeneratedPhrase("Could not generate phrase.");
+        } finally {
+            setIsPhraseGenLoading(false);
+        }
+    };
+
+    const handleDictionarySearch = async () => {
+        if (!dictionaryQuery.trim()) return;
+        setIsDictionaryLoading(true);
+        setWordData(null);
+        try {
+            const data = await getWordDefinition(dictionaryQuery);
+            if (data) {
+                setWordData(data);
+            }
+        } catch (error: any) {
+            console.error("Dictionary error", error);
+            setDictionaryError(error.message || "An error occurred.");
+        } finally {
+            setIsDictionaryLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (selectedTab === 0) {
@@ -263,268 +360,743 @@ const ContentHub = () => {
                     <Tab label="Latest News" sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
                     <Tab label={isMobile ? "AI Topics" : "AI-Generated GD Topics"} sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
                     <Tab label={isMobile ? "Search" : "Topic Search"} sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
+                    <Tab label={isMobile ? "Toolkit" : "Prep Toolkit"} iconPosition="start" icon={<Book size={18} />} sx={{ fontWeight: 600, fontSize: { xs: '0.85rem', md: '0.95rem' }, minWidth: { xs: 'auto', md: 160 } }} />
                 </Tabs>
             </Box>
 
             {selectedTab === 0 && (
                 <>
-                    <Paper elevation={0} sx={{ p: { xs: 1.5, md: 2 }, mb: { xs: 2, md: 3 }, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-                        <Grid container spacing={{ xs: 1, md: 2 }} alignItems="center">
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            p: { xs: 2, md: 3 },
+                            mb: { xs: 3, md: 4 },
+                            borderRadius: 4,
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            background: 'rgba(255, 255, 255, 0.8)',
+                            backdropFilter: 'blur(12px)',
+                            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03)'
+                        }}
+                    >
+                        <Grid container spacing={{ xs: 2, md: 3 }} alignItems="center">
                             <Grid item xs={12} md={6}>
                                 <TextField
                                     fullWidth
-                                    placeholder="Search news..."
+                                    placeholder="Search global news..."
                                     value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                     onKeyPress={(e) => e.key === 'Enter' && searchNews()}
                                     InputProps={{
                                         startAdornment: (
                                             <InputAdornment position="start">
-                                                <Search size={20} color="gray" />
+                                                <Search size={20} className="text-gray-400" />
                                             </InputAdornment>
                                         ),
+                                        sx: { borderRadius: 3, bgcolor: 'background.paper' }
                                     }}
+                                    variant="outlined"
                                     size="small"
                                 />
                             </Grid>
                             <Grid item xs={6} md={2}>
                                 <FormControl fullWidth size="small">
-                                    <InputLabel sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>Category</InputLabel>
-                                    <Select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} label="Category">
+                                    <InputLabel>Category</InputLabel>
+                                    <Select
+                                        value={selectedCategory}
+                                        onChange={(e) => setSelectedCategory(e.target.value)}
+                                        label="Category"
+                                        sx={{ borderRadius: 3, bgcolor: 'background.paper' }}
+                                    >
                                         {categories.map(cat => <MenuItem key={cat} value={cat}>{cat}</MenuItem>)}
                                     </Select>
                                 </FormControl>
                             </Grid>
                             <Grid item xs={6} md={2}>
                                 <FormControl fullWidth size="small">
-                                    <InputLabel sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>Date</InputLabel>
-                                    <Select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} label="Date">
+                                    <InputLabel>Date</InputLabel>
+                                    <Select
+                                        value={dateFilter}
+                                        onChange={(e) => setDateFilter(e.target.value)}
+                                        label="Date"
+                                        sx={{ borderRadius: 3, bgcolor: 'background.paper' }}
+                                    >
                                         {dateFilters.map(filter => <MenuItem key={filter} value={filter}>{filter}</MenuItem>)}
                                     </Select>
                                 </FormControl>
                             </Grid>
                             <Grid item xs={12} md={2}>
-                                <Button fullWidth variant="contained" onClick={() => searchNews()} disabled={loading} sx={{ fontSize: { xs: '0.85rem', md: '1rem' } }}>
+                                <Button
+                                    fullWidth
+                                    variant="contained"
+                                    onClick={() => searchNews()}
+                                    disabled={loading}
+                                    sx={{
+                                        height: 40,
+                                        borderRadius: 3,
+                                        textTransform: 'none',
+                                        fontSize: '1rem',
+                                        boxShadow: 'none',
+                                        '&:hover': { boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.2)' }
+                                    }}
+                                >
                                     {loading ? 'Searching...' : 'Search'}
                                 </Button>
                             </Grid>
                         </Grid>
                     </Paper>
 
-                    {loading && (
-                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-                            <CircularProgress />
-                        </Box>
-                    )}
-
-                    {!loading && articles.length === 0 && (
-                        <Alert severity="info" sx={{ mb: 3 }}>
-                            No articles found. Try adjusting your search criteria.
-                        </Alert>
-                    )}
-
-                    <Grid container spacing={{ xs: 2, md: 3 }}>
-                        {!loading && articles.map((article, index) => (
-                            <Grid item xs={12} sm={6} lg={4} key={index}>
-                                <Card elevation={0} sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 3, border: '1px solid', borderColor: 'divider', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
-                                    {article.urlToImage && (
-                                        <CardMedia component="img" height="180" image={article.urlToImage} alt={article.title} sx={{ objectFit: 'cover' }} />
-                                    )}
-                                    <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: { xs: 0.5, md: 1 } }}>
-                                            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                                                <Chip
-                                                    label={article.category}
-                                                    size="small"
-                                                    sx={{
-                                                        bgcolor: categoryColors[article.category || 'Current Affairs'],
-                                                        color: 'white',
-                                                        fontWeight: 600,
-                                                        fontSize: '0.7rem'
-                                                    }}
-                                                />
-                                                <Chip
-                                                    label={`GD: ${article.gdRelevance}`}
-                                                    size="small"
-                                                    variant="outlined"
-                                                    sx={{
-                                                        borderColor: article.gdRelevance === 'High' ? '#16a34a' : article.gdRelevance === 'Medium' ? '#f59e0b' : '#6b7280',
-                                                        color: article.gdRelevance === 'High' ? '#16a34a' : article.gdRelevance === 'Medium' ? '#f59e0b' : '#6b7280',
-                                                        fontWeight: 600,
-                                                        fontSize: '0.7rem'
-                                                    }}
-                                                />
-                                            </Box>
-                                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontSize: { xs: '0.7rem', md: '0.75rem' } }}>
-                                                {new Date(article.publishedAt).toLocaleDateString()}
-                                            </Typography>
-                                        </Box>
-
-                                        <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, lineHeight: 1.3, minHeight: { xs: 'auto', md: 60 }, color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
-                                            {article.title}
-                                        </Typography>
-
-                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
-                                            {article.description?.substring(0, 120)}...
-                                        </Typography>
-
-                                        <Box sx={{ display: 'flex', gap: { xs: 0.5, md: 1 }, mt: 'auto', flexDirection: { xs: 'column', sm: 'row' } }}>
-                                            <Button
-                                                size="small"
-                                                variant="outlined"
-                                                startIcon={<Lightbulb size={16} />}
-                                                onClick={() => extractKeyPoints(index)}
-                                                disabled={article.isAnalyzing}
-                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}
-                                            >
-                                                {article.isAnalyzing ? 'Analyzing...' : 'Extract Points'}
-                                            </Button>
-                                            <Button
-                                                size="small"
-                                                variant="contained"
-                                                endIcon={<ExternalLink size={16} />}
-                                                href={article.url}
-                                                target="_blank"
-                                                sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}
-                                            >
-                                                Read
-                                            </Button>
-                                        </Box>
-                                    </CardContent>
-                                </Card>
-                            </Grid>
-                        ))}
-                    </Grid>
-                </>
-            )}
-
-            {selectedTab === 1 && (
-                <>
-                    <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                        <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
-                            {isMobile ? "AI-Generated Topics" : "AI-Generated GD Topics Based on Current Affairs"}
-                        </Typography>
-                        <Button
-                            variant="outlined"
-                            startIcon={topicsLoading ? <CircularProgress size={18} /> : <RefreshCw size={18} />}
-                            onClick={loadGDTopics}
-                            disabled={topicsLoading}
-                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
-                        >
-                            {topicsLoading ? 'Generating...' : (isMobile ? 'Refresh' : 'Refresh Topics')}
-                        </Button>
-                    </Box>
-
-                    {gdTopics.length === 0 && !topicsLoading && (
-                        <Alert severity="info" sx={{ mb: 3 }}>
-                            Click "Refresh Topics" to generate AI-powered GD topics
-                        </Alert>
-                    )}
-
-                    <Grid container spacing={{ xs: 2, md: 3 }}>
-                        {gdTopics.map((topic, index) => (
-                            <Grid item xs={12} md={6} key={index}>
-                                <Paper elevation={0} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3, border: '2px solid', borderColor: 'primary.light', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1.5, md: 2 }, mb: 2 }}>
-                                        <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
-                                            <Sparkles size={24} />
-                                        </Box>
-                                        <Box sx={{ flex: 1 }}>
-                                            <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
-                                                {topic.topic}
-                                            </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
-                                                {topic.context}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
-
-                                    <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-                                        <Button
-                                            fullWidth
-                                            variant="contained"
-                                            startIcon={<Lightbulb size={16} />}
-                                            onClick={() => handleUnderstandTopic(topic)}
-                                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
-                                        >
-                                            Analyze with AI
-                                        </Button>
-                                    </Box>
-                                </Paper>
-                            </Grid>
-                        ))}
-                    </Grid>
-                </>
-            )}
-
-            {selectedTab === 2 && (
-                <Box>
-                    <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
-                        <TrendingUp size={48} color="#ccc" />
-                        <Typography variant="h6" sx={{ mt: 2, mb: 1, color: '#1a1a1a', fontSize: { xs: '1.1rem', md: '1.25rem' } }}>
-                            Search Any Topic
-                        </Typography>
-                        <Typography color="text.secondary" sx={{ mb: 3, fontSize: { xs: '0.85rem', md: '0.95rem' } }}>
-                            Enter a topic to get news articles and AI-generated insights
-                        </Typography>
-                        <TextField
-                            fullWidth
-                            placeholder="e.g., Artificial Intelligence in Healthcare"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            onKeyPress={(e) => {
-                                if (e.key === 'Enter' && query.trim()) {
-                                    searchNews(query);
-                                }
-                            }}
-                            sx={{ mb: 2 }}
-                        />
-                        <Button
-                            variant="contained"
-                            size="large"
-                            onClick={() => query.trim() && searchNews(query)}
-                            disabled={loading || !query.trim()}
-                            sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.9rem', md: '1rem' } }}
-                        >
-                            {loading ? 'Searching...' : 'Search & Analyze'}
-                        </Button>
-                    </Paper>
-
-                    {articles.length > 0 && (
-                        <Grid container spacing={{ xs: 2, md: 3 }} sx={{ mt: { xs: 1, md: 2 } }}>
-                            {articles.map((article, index) => (
-                                <Grid item xs={12} sm={6} lg={4} key={index}>
-                                    <Card elevation={0} sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-                                        {article.urlToImage && (
-                                            <CardMedia component="img" height="180" image={article.urlToImage} alt={article.title} sx={{ objectFit: 'cover' }} />
-                                        )}
-                                        <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-                                            <Box sx={{ display: 'flex', gap: 0.5, mb: 1, flexWrap: 'wrap' }}>
-                                                <Chip label={article.category} size="small" sx={{ bgcolor: categoryColors[article.category || 'Current Affairs'], color: 'white', fontWeight: 600, fontSize: '0.7rem' }} />
-                                                <Chip label={`GD: ${article.gdRelevance}`} size="small" variant="outlined" sx={{ borderColor: article.gdRelevance === 'High' ? '#16a34a' : '#f59e0b', color: article.gdRelevance === 'High' ? '#16a34a' : '#f59e0b', fontWeight: 600, fontSize: '0.7rem' }} />
-                                            </Box>
-                                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
-                                                {article.title}
-                                            </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
-                                                {article.description?.substring(0, 120)}...
-                                            </Typography>
-                                            <Box sx={{ display: 'flex', gap: { xs: 0.5, md: 1 }, flexDirection: { xs: 'column', sm: 'row' } }}>
-                                                <Button size="small" variant="outlined" startIcon={<Lightbulb size={16} />} onClick={() => extractKeyPoints(index)} disabled={article.isAnalyzing} sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
-                                                    {article.isAnalyzing ? 'Analyzing...' : 'Extract Points'}
-                                                </Button>
-                                                <Button size="small" variant="contained" endIcon={<ExternalLink size={16} />} href={article.url} target="_blank" sx={{ borderRadius: 2, flex: 1, fontWeight: 600, fontSize: { xs: '0.75rem', md: '0.875rem' } }}>
-                                                    Read
-                                                </Button>
+                    {loading ? (
+                        <Grid container spacing={{ xs: 2, md: 3 }}>
+                            {[1, 2, 3, 4, 5, 6].map((item) => (
+                                <Grid item xs={12} sm={6} lg={4} key={item}>
+                                    <Card elevation={0} sx={{ height: '100%', borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+                                        <Skeleton variant="rectangular" height={180} />
+                                        <CardContent>
+                                            <Skeleton width="60%" height={24} sx={{ mb: 1 }} />
+                                            <Skeleton width="40%" height={16} sx={{ mb: 2 }} />
+                                            <Skeleton variant="text" sx={{ fontSize: '1rem' }} />
+                                            <Skeleton variant="text" sx={{ fontSize: '1rem' }} />
+                                            <Skeleton variant="text" sx={{ fontSize: '1rem', width: '80%' }} />
+                                            <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                                                <Skeleton width={80} height={32} />
+                                                <Skeleton width={80} height={32} />
                                             </Box>
                                         </CardContent>
                                     </Card>
                                 </Grid>
                             ))}
                         </Grid>
+                    ) : (
+                        <>
+                            {error && (
+                                <Alert severity="error" sx={{ mb: 3 }}>
+                                    {error}
+                                </Alert>
+                            )}
+
+                            {!error && articles.length === 0 && (
+                                <Alert severity="info" sx={{ mb: 3 }}>
+                                    No articles found. Try adjusting your search criteria.
+                                </Alert>
+                            )}
+
+                            <Grid container spacing={{ xs: 2, md: 3 }}>
+                                {articles.map((article, index) => (
+                                    <Grid item xs={12} sm={6} lg={4} key={index} className="animate-fade-in" sx={{ animationDelay: `${index * 50}ms` }}>
+                                        <Card elevation={0} sx={{
+                                            height: '100%',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            borderRadius: 4,
+                                            overflow: 'hidden',
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            transition: 'all 0.3s ease',
+                                            bgcolor: 'background.paper',
+                                            '&:hover': {
+                                                transform: 'translateY(-6px)',
+                                                boxShadow: '0 12px 24px -4px rgba(0, 0, 0, 0.12), 0 4px 6px -2px rgba(0, 0, 0, 0.04)',
+                                                borderColor: 'primary.light'
+                                            }
+                                        }}>
+                                            {article.urlToImage && (
+                                                <Box sx={{ position: 'relative', pt: '56.25%', overflow: 'hidden' }}>
+                                                    <CardMedia
+                                                        component="img"
+                                                        image={article.urlToImage}
+                                                        alt={article.title}
+                                                        sx={{
+                                                            position: 'absolute',
+                                                            top: 0,
+                                                            left: 0,
+                                                            width: '100%',
+                                                            height: '100%',
+                                                            objectFit: 'cover',
+                                                            transition: 'transform 0.5s ease',
+                                                            '&:hover': { transform: 'scale(1.05)' }
+                                                        }}
+                                                    />
+                                                    <Box sx={{
+                                                        position: 'absolute',
+                                                        top: 12,
+                                                        left: 12,
+                                                        display: 'flex',
+                                                        gap: 1
+                                                    }}>
+                                                        <Chip
+                                                            label={article.category}
+                                                            size="small"
+                                                            sx={{
+                                                                bgcolor: 'rgba(255, 255, 255, 0.95)',
+                                                                color: categoryColors[article.category || 'Current Affairs'], // Colored text
+                                                                fontWeight: 700,
+                                                                fontSize: '0.7rem',
+                                                                backdropFilter: 'blur(4px)',
+                                                                boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                                                            }}
+                                                        />
+                                                    </Box>
+                                                </Box>
+                                            )}
+                                            <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: 3 }}>
+                                                <Typography variant="caption" color="text.secondary" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                    {new Date(article.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                    <span>•</span>
+                                                    {article.source.name}
+                                                </Typography>
+
+                                                <Typography variant="h6" fontWeight="bold" sx={{
+                                                    mb: 1.5,
+                                                    lineHeight: 1.3,
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    display: '-webkit-box',
+                                                    WebkitLineClamp: 2,
+                                                    WebkitBoxOrient: 'vertical',
+                                                    color: 'text.primary',
+                                                    fontSize: { xs: '1rem', md: '1.125rem' }
+                                                }}>
+                                                    {article.title}
+                                                </Typography>
+
+                                                <Typography variant="body2" color="text.secondary" sx={{
+                                                    mb: 3,
+                                                    flexGrow: 1,
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    display: '-webkit-box',
+                                                    WebkitLineClamp: 3,
+                                                    WebkitBoxOrient: 'vertical',
+                                                    fontSize: '0.875rem',
+                                                    lineHeight: 1.6
+                                                }}>
+                                                    {article.description || 'No description available for this article.'}
+                                                </Typography>
+
+                                                <Box sx={{ display: 'flex', gap: 1, mt: 'auto' }}>
+                                                    <Button
+                                                        fullWidth
+                                                        variant="outlined"
+                                                        startIcon={<Lightbulb size={16} />}
+                                                        onClick={() => extractKeyPoints(index)}
+                                                        disabled={article.isAnalyzing}
+                                                        color="primary"
+                                                        sx={{
+                                                            borderRadius: 2.5,
+                                                            fontWeight: 600,
+                                                            fontSize: '0.8125rem',
+                                                            textTransform: 'none',
+                                                            borderWidth: '2px',
+                                                            '&:hover': { borderWidth: '2px' }
+                                                        }}
+                                                    >
+                                                        {article.isAnalyzing ? 'AI Anaylzing...' : 'Insights'}
+                                                    </Button>
+                                                </Box>
+                                            </CardContent>
+                                        </Card>
+                                    </Grid>
+                                ))}
+                            </Grid>
+                        </>
                     )}
-                </Box>
+                </>
             )}
+
+            {
+                selectedTab === 1 && (
+                    <>
+                        <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                                {isMobile ? "AI-Generated Topics" : "AI-Generated GD Topics Based on Current Affairs"}
+                            </Typography>
+                            <Button
+                                variant="outlined"
+                                startIcon={topicsLoading ? <CircularProgress size={18} /> : <RefreshCw size={18} />}
+                                onClick={loadGDTopics}
+                                disabled={topicsLoading}
+                                sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
+                            >
+                                {topicsLoading ? 'Generating...' : (isMobile ? 'Refresh' : 'Refresh Topics')}
+                            </Button>
+                        </Box>
+
+                        {gdTopics.length === 0 && !topicsLoading && (
+                            <Alert severity="info" sx={{ mb: 3 }}>
+                                Click "Refresh Topics" to generate AI-powered GD topics
+                            </Alert>
+                        )}
+
+                        <Grid container spacing={{ xs: 2, md: 3 }}>
+                            {gdTopics.map((topic, index) => (
+                                <Grid item xs={12} md={6} key={index}>
+                                    <Paper elevation={0} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3, border: '2px solid', borderColor: 'primary.light', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 16px rgba(0,0,0,0.08)' } }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1.5, md: 2 }, mb: 2 }}>
+                                            <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
+                                                <Sparkles size={24} />
+                                            </Box>
+                                            <Box sx={{ flex: 1 }}>
+                                                <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                                                    {topic.topic}
+                                                </Typography>
+                                                <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
+                                                    {topic.context}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+
+                                        <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                                            <Button
+                                                fullWidth
+                                                variant="contained"
+                                                startIcon={<Lightbulb size={16} />}
+                                                onClick={() => handleUnderstandTopic(topic)}
+                                                sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
+                                            >
+                                                Analyze with AI
+                                            </Button>
+                                        </Box>
+                                    </Paper>
+                                </Grid>
+                            ))}
+                        </Grid>
+                    </>
+                )
+            }
+
+            {
+                selectedTab === 2 && (
+                    <Box>
+                        <Paper
+                            elevation={0}
+                            sx={{
+                                p: { xs: 3, md: 4 },
+                                mb: { xs: 3, md: 4 },
+                                borderRadius: 4,
+                                border: '1px solid',
+                                borderColor: 'divider',
+                                textAlign: 'center',
+                                background: 'rgba(255, 255, 255, 0.8)',
+                                backdropFilter: 'blur(12px)',
+                                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
+                            }}
+                        >
+                            <TrendingUp size={48} className="text-gray-300" style={{ marginBottom: 16 }} />
+                            <Typography variant="h6" sx={{ mb: 1, color: '#1a1a1a', fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 700 }}>
+                                Explore Any Topic
+                            </Typography>
+                            <Typography color="text.secondary" sx={{ mb: 3, fontSize: { xs: '0.85rem', md: '0.95rem' } }}>
+                                Enter a topic to generate AI insights and find relevant articles for your group discussion
+                            </Typography>
+
+                            <Box sx={{ maxWidth: 600, mx: 'auto', display: 'flex', gap: 1 }}>
+                                <TextField
+                                    fullWidth
+                                    placeholder="e.g., Artificial Intelligence in Healthcare"
+                                    value={topicQuery}
+                                    onChange={(e) => setTopicQuery(e.target.value)}
+                                    onKeyPress={(e) => {
+                                        if (e.key === 'Enter' && topicQuery.trim()) {
+                                            searchTopic(topicQuery);
+                                        }
+                                    }}
+                                    variant="outlined"
+                                    sx={{
+                                        bgcolor: 'background.paper',
+                                        borderRadius: 2,
+                                        '& .MuiOutlinedInput-root': { borderRadius: 2 }
+                                    }}
+                                />
+                                <Button
+                                    variant="contained"
+                                    size="large"
+                                    onClick={() => topicQuery.trim() && searchTopic(topicQuery)}
+                                    disabled={loading || !topicQuery.trim()}
+                                    sx={{
+                                        borderRadius: 2,
+                                        fontWeight: 600,
+                                        fontSize: { xs: '0.9rem', md: '1rem' },
+                                        px: 4,
+                                        boxShadow: 'none'
+                                    }}
+                                >
+                                    {loading ? 'Searching...' : 'Search'}
+                                </Button>
+                            </Box>
+                        </Paper>
+
+                        {loading ? (
+                            <Grid container spacing={{ xs: 2, md: 3 }}>
+                                {[1, 2, 3].map((item) => (
+                                    <Grid item xs={12} sm={6} lg={4} key={item}>
+                                        <Card elevation={0} sx={{ height: '100%', borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+                                            <Skeleton variant="rectangular" height={180} />
+                                            <CardContent>
+                                                <Skeleton width="60%" height={24} sx={{ mb: 1 }} />
+                                                <Skeleton width="40%" height={16} sx={{ mb: 2 }} />
+                                                <Skeleton variant="text" />
+                                                <Skeleton variant="text" />
+                                            </CardContent>
+                                        </Card>
+                                    </Grid>
+                                ))}
+                            </Grid>
+                        ) : (
+                            <>
+                                {articles.length > 0 && (
+                                    <Grid container spacing={{ xs: 2, md: 3 }} sx={{ mt: { xs: 1, md: 2 } }}>
+                                        {articles.map((article, index) => (
+                                            <Grid item xs={12} sm={6} lg={4} key={index} className="animate-fade-in" sx={{ animationDelay: `${index * 50}ms` }}>
+                                                <Card elevation={0} sx={{
+                                                    height: '100%',
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    borderRadius: 4,
+                                                    overflow: 'hidden',
+                                                    border: '1px solid',
+                                                    borderColor: 'divider',
+                                                    transition: 'all 0.3s ease',
+                                                    bgcolor: 'background.paper',
+                                                    '&:hover': {
+                                                        transform: 'translateY(-6px)',
+                                                        boxShadow: '0 12px 24px -4px rgba(0, 0, 0, 0.12)',
+                                                        borderColor: 'primary.light'
+                                                    }
+                                                }}>
+                                                    {article.urlToImage && (
+                                                        <Box sx={{ position: 'relative', pt: '56.25%', overflow: 'hidden' }}>
+                                                            <CardMedia component="img" image={article.urlToImage} alt={article.title} sx={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                            <Box sx={{ position: 'absolute', top: 12, left: 12 }}>
+                                                                <Chip label={article.category} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.95)', color: categoryColors[article.category || 'Current Affairs'], fontWeight: 700, fontSize: '0.7rem' }} />
+                                                            </Box>
+                                                        </Box>
+                                                    )}
+                                                    <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: 3 }}>
+                                                        <Typography variant="h6" fontWeight="bold" sx={{ mb: 1.5, lineHeight: 1.3, fontSize: { xs: '1rem', md: '1.125rem' } }}>
+                                                            {article.title}
+                                                        </Typography>
+                                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 3, flexGrow: 1, fontSize: '0.875rem', lineHeight: 1.6 }}>
+                                                            {article.description?.substring(0, 120)}...
+                                                        </Typography>
+                                                        <Box sx={{ display: 'flex', gap: 1, mt: 'auto' }}>
+                                                            <Button
+                                                                variant="outlined"
+                                                                startIcon={<Lightbulb size={16} />}
+                                                                onClick={() => extractKeyPoints(index)}
+                                                                disabled={article.isAnalyzing}
+                                                                sx={{ flex: 1, borderRadius: 2.5, fontWeight: 600, fontSize: '0.8125rem' }}
+                                                            >
+                                                                {article.isAnalyzing ? 'Analyzing...' : 'Insights'}
+                                                            </Button>
+                                                            <Button
+                                                                variant="outlined"
+                                                                color="secondary"
+                                                                startIcon={<MessageSquare size={16} />}
+                                                                onClick={() => handleDebate(article)}
+                                                                sx={{ flex: 1, borderRadius: 2.5, fontWeight: 600, fontSize: '0.8125rem' }}
+                                                            >
+                                                                Debate
+                                                            </Button>
+                                                        </Box>
+                                                    </CardContent>
+                                                </Card>
+                                            </Grid>
+                                        ))}
+                                    </Grid>
+                                )}
+                            </>
+                        )}
+                    </Box>
+                )
+            }
+
+            {
+                selectedTab === 3 && (
+                    <Box className="animate-fade-in">
+                        <Box sx={{ mb: 4, textAlign: 'center' }}>
+                            <Typography variant="h5" fontWeight="bold" sx={{ mb: 1, color: '#1a1a1a' }}>GD Preparation Toolkit</Typography>
+                            <Typography color="text.secondary">Essential tools and phrases to master your group discussion skills</Typography>
+                        </Box>
+
+                        {/* AI Smart Dictionary */}
+                        <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, mb: 4, borderRadius: 4, border: '1px solid', borderColor: 'primary.light', bgcolor: '#f0f9ff' }}>
+                            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 4, alignItems: 'flex-start' }}>
+                                <Box sx={{ flex: 1, width: '100%' }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+                                        <Box sx={{ p: 1, bgcolor: 'primary.main', borderRadius: 2, color: 'white' }}>
+                                            <Book size={24} />
+                                        </Box>
+                                        <Box>
+                                            <Typography variant="h6" fontWeight="bold">AI Smart Dictionary</Typography>
+                                            <Typography variant="body2" color="text.secondary">Get definitions & professional usage examples</Typography>
+                                        </Box>
+                                    </Box>
+                                    <Box sx={{ display: 'flex', gap: 1, flexDirection: 'column' }}>
+                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                            <TextField
+                                                fullWidth
+                                                placeholder="Enter a word (e.g., Mitigate)"
+                                                value={dictionaryQuery}
+                                                onChange={(e) => setDictionaryQuery(e.target.value)}
+                                                onKeyPress={(e) => e.key === 'Enter' && handleDictionarySearch()}
+                                                variant="outlined"
+                                                error={!!dictionaryError}
+                                                sx={{ bgcolor: 'white', borderRadius: 2, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
+                                            />
+                                            <Button
+                                                variant="contained"
+                                                onClick={handleDictionarySearch}
+                                                disabled={isDictionaryLoading || !dictionaryQuery.trim()}
+                                                sx={{ borderRadius: 2, px: 3, fontWeight: 600, boxShadow: 'none' }}
+                                            >
+                                                {isDictionaryLoading ? <CircularProgress size={24} color="inherit" /> : 'Search'}
+                                            </Button>
+                                        </Box>
+                                        {dictionaryError && (
+                                            <Typography variant="caption" color="error" sx={{ ml: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <AlertCircle size={14} /> {dictionaryError}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                </Box>
+
+                                {wordData && (
+                                    <Box sx={{ flex: 1, width: '100%', bgcolor: 'white', p: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+                                        <Typography variant="h5" fontWeight="bold" sx={{ color: 'primary.main', mb: 1, textTransform: 'capitalize' }}>
+                                            {dictionaryQuery}
+                                        </Typography>
+                                        <Typography variant="body1" sx={{ mb: 2, color: '#1a1a1a' }}>
+                                            {wordData.definition}
+                                        </Typography>
+
+                                        <Typography variant="subtitle2" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.75rem', mb: 1 }}>Power Synonyms</Typography>
+                                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }}>
+                                            {wordData.synonyms?.map((syn: string, i: number) => (
+                                                <Chip key={i} label={syn} size="small" sx={{ bgcolor: 'primary.light', color: 'primary.main', fontWeight: 600 }} />
+                                            ))}
+                                        </Box>
+
+                                        <Typography variant="subtitle2" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.75rem', mb: 1 }}>Usage in Group Discussion</Typography>
+                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                            {wordData.examples?.map((ex: string, i: number) => (
+                                                <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+                                                    <Box sx={{ mt: 0.8, width: 4, height: 4, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
+                                                    <Typography variant="body2" sx={{ fontSize: '0.9rem', color: '#334155', fontStyle: 'italic' }}>"{ex}"</Typography>
+                                                </Box>
+                                            ))}
+                                        </Box>
+                                    </Box>
+                                )}
+                            </Box>
+                        </Paper>
+
+                        <Grid container spacing={4}>
+                            {/* Phrase Bank */}
+                            <Grid item xs={12} md={6}>
+                                <Paper elevation={0} sx={{ p: 3, minHeight: '100%', borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                            <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
+                                                <Quote size={24} />
+                                            </Box>
+                                            <Typography variant="h6" fontWeight="bold">Phrase Bank</Typography>
+                                        </Box>
+                                        <Button
+                                            variant="outlined"
+                                            size="small"
+                                            startIcon={<Wand2 size={16} />}
+                                            onClick={() => setShowPhraseGenDialog(true)}
+                                            sx={{ borderRadius: 2, textTransform: 'none' }}
+                                        >
+                                            AI Assistant
+                                        </Button>
+                                    </Box>
+
+                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        {[
+                                            {
+                                                label: 'Initiating',
+                                                color: 'primary.main',
+                                                bgcolor: 'primary.50',
+                                                phrases: [
+                                                    "I'd like to initiate the discussion by stating that this topic is crucial because it directly impacts our collective future.",
+                                                    "To set the context for today's topic, we must consider the historical background and current trends affecting this issue.",
+                                                    "Looking at the topic from a global perspective, one can observe significant shifts in how this is perceived across different nations."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Agreeing & Adding',
+                                                color: 'secondary.main',
+                                                bgcolor: 'secondary.50',
+                                                phrases: [
+                                                    "I resonate with your point and would like to add that recent studies further support this argument.",
+                                                    "Building on what you just said, I also believe we should consider the long-term implications of such a decision.",
+                                                    "That's a valid observation. Furthermore, we can see examples of this success in several developing economies."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Politely Disagreeing',
+                                                color: 'error.main',
+                                                bgcolor: 'error.50',
+                                                phrases: [
+                                                    "I see your point, but looking at it differently, one could argue that the costs might outweigh the benefits in the short run.",
+                                                    "While that's true in some cases, isn't it also true that unique local factors often lead to different outcomes?",
+                                                    "I beg to differ on that specific aspect because the data suggests a contrary trend in the last fiscal quarter."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Interrupting Politely',
+                                                color: 'warning.main',
+                                                bgcolor: 'warning.50',
+                                                phrases: [
+                                                    "Sorry to interrupt, but I'd like to briefly add a crucial point that connects to what was just said.",
+                                                    "If I may interject for a moment, I believe there's another angle we haven't considered yet.",
+                                                    "Excuse me, allow me to just quickly clarify this specific detail before we move on."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Summarizing & Concluding',
+                                                color: 'success.main',
+                                                bgcolor: 'success.50',
+                                                phrases: [
+                                                    "To summarize our discussion, we have collectively agreed on three main pillars regarding this issue.",
+                                                    "In conclusion, while we have diverse opinions, the consensus leans towards a more sustainable approach.",
+                                                    "Wrapping up, it's clear that immediate action is required in these key areas we've identified."
+                                                ]
+                                            }
+                                        ].map((section, idx) => (
+                                            <Accordion key={idx} disableGutters elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '12px !important', '&:before': { display: 'none' }, mb: 1 }}>
+                                                <AccordionSummary expandIcon={<ChevronDown size={20} />} sx={{ bgcolor: section.bgcolor, borderRadius: '12px' }}>
+                                                    <Typography variant="subtitle2" sx={{ color: section.color, fontWeight: 700, textTransform: 'uppercase' }}>{section.label}</Typography>
+                                                </AccordionSummary>
+                                                <AccordionDetails sx={{ pt: 2, pb: 3 }}>
+                                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                                                        {section.phrases.map((phrase, i) => (
+                                                            <Box
+                                                                key={i}
+                                                                sx={{
+                                                                    p: 2,
+                                                                    bgcolor: 'grey.50',
+                                                                    borderRadius: 2,
+                                                                    border: '1px solid',
+                                                                    borderColor: 'grey.100',
+                                                                    width: '100%',
+                                                                    position: 'relative',
+                                                                    transition: 'all 0.2s',
+                                                                    '&:hover': {
+                                                                        bgcolor: 'white',
+                                                                        borderColor: 'primary.light',
+                                                                        '& .copy-btn': { opacity: 1 }
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <Typography
+                                                                    variant="body2"
+                                                                    sx={{
+                                                                        fontSize: '0.95rem',
+                                                                        lineHeight: 1.6,
+                                                                        whiteSpace: 'pre-line',
+                                                                        wordBreak: 'break-word',
+                                                                        color: 'text.primary',
+                                                                        pr: 4 // Make space for copy button
+                                                                    }}
+                                                                >
+                                                                    {phrase}
+                                                                </Typography>
+                                                                <IconButton
+                                                                    className="copy-btn"
+                                                                    size="small"
+                                                                    onClick={() => handleCopyPhrase(phrase)}
+                                                                    sx={{
+                                                                        position: 'absolute',
+                                                                        top: '50%',
+                                                                        right: 8,
+                                                                        transform: 'translateY(-50%)',
+                                                                        opacity: 0,
+                                                                        transition: 'opacity 0.2s',
+                                                                        color: 'text.secondary',
+                                                                        '&:hover': { color: 'primary.main', bgcolor: 'primary.50' }
+                                                                    }}
+                                                                >
+                                                                    <Copy size={16} />
+                                                                </IconButton>
+                                                            </Box>
+                                                        ))}
+                                                    </Box>
+                                                </AccordionDetails>
+                                            </Accordion>
+                                        ))}
+                                    </Box>
+                                </Paper>
+                            </Grid>
+
+                            <Grid item xs={12} md={6}>
+                                <Grid container spacing={3}>
+                                    {/* Power Vocabulary */}
+                                    <Grid item xs={12}>
+                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+                                                <Box sx={{ p: 1, bgcolor: 'warning.light', borderRadius: 2, color: 'warning.main' }}>
+                                                    <Zap size={24} />
+                                                </Box>
+                                                <Typography variant="h6" fontWeight="bold">Power Vocabulary</Typography>
+                                            </Box>
+                                            <Grid container spacing={1.5}>
+                                                {['Mitigate', 'Leverage', 'Paradigm Shift', 'Holistic', 'Sustainable', 'Implication', 'Catalyst', 'Consensus'].map((word, i) => (
+                                                    <Grid item xs={6} sm={4} key={i}>
+                                                        <Box sx={{ p: 1.5, textAlign: 'center', bgcolor: 'warning.light', color: '#1a1a1a', borderRadius: 2, fontWeight: 600, fontSize: '0.9rem', opacity: 0.9 }}>
+                                                            {word}
+                                                        </Box>
+                                                    </Grid>
+                                                ))}
+                                            </Grid>
+                                        </Paper>
+                                    </Grid>
+
+                                    {/* Do's and Don'ts */}
+                                    <Grid item xs={12}>
+                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+                                                <Box sx={{ p: 1, bgcolor: 'success.light', borderRadius: 2, color: 'success.main' }}>
+                                                    <Shield size={24} />
+                                                </Box>
+                                                <Typography variant="h6" fontWeight="bold">Do's & Don'ts</Typography>
+                                            </Box>
+                                            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+                                                <Box>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'success.main' }}>
+                                                        <ThumbsUp size={16} />
+                                                        <Typography variant="subtitle2" fontWeight="bold">Do's</Typography>
+                                                    </Box>
+                                                    <Box component="ul" sx={{ pl: 2, m: 0, '& li': { mb: 0.5, fontSize: '0.85rem', color: 'text.secondary' } }}>
+                                                        <li>Maintain eye contact</li>
+                                                        <li>Listen actively</li>
+                                                        <li>Use accurate data</li>
+                                                        <li>Be confident & calm</li>
+                                                    </Box>
+                                                </Box>
+                                                <Box>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'error.main' }}>
+                                                        <ThumbsDown size={16} />
+                                                        <Typography variant="subtitle2" fontWeight="bold">Don'ts</Typography>
+                                                    </Box>
+                                                    <Box component="ul" sx={{ pl: 2, m: 0, '& li': { mb: 0.5, fontSize: '0.85rem', color: 'text.secondary' } }}>
+                                                        <li>Interrupt aggressively</li>
+                                                        <li>Dominate the floor</li>
+                                                        <li>Get emotional</li>
+                                                        <li>Use vague arguments</li>
+                                                    </Box>
+                                                </Box>
+                                            </Box>
+                                        </Paper>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </Grid>
+                    </Box >
+                )
+            }
 
             <Dialog
                 open={showArticleDialog}
@@ -715,7 +1287,226 @@ const ContentHub = () => {
                     </Button>
                 </DialogActions>
             </Dialog>
-        </Box>
+
+            {/* Debate Practice Dialog */}
+            <Dialog
+                open={showDebateDialog}
+                onClose={() => setShowDebateDialog(false)}
+                maxWidth="md"
+                fullWidth
+                fullScreen={isMobile}
+                PaperProps={{ sx: { borderRadius: isMobile ? 0 : 4 } }}
+            >
+                <DialogTitle sx={{ pb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <Box sx={{ p: 1.5, bgcolor: 'secondary.light', borderRadius: 2, display: 'flex' }}>
+                            <MessageSquare size={24} color="#9333ea" />
+                        </Box>
+                        <Box>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a' }}>
+                                Debate Practice
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                                Sharpen your argumentation skills
+                            </Typography>
+                        </Box>
+                    </Box>
+                </DialogTitle>
+
+                <DialogContent sx={{ pt: 3 }}>
+                    {isDebateLoading && !debateMotion ? (
+                        <Box sx={{ textAlign: 'center', py: 6 }}>
+                            <CircularProgress size={48} color="secondary" />
+                            <Typography sx={{ mt: 3, fontWeight: 500 }}>Generating a controversial motion...</Typography>
+                        </Box>
+                    ) : (
+                        <>
+                            <Box sx={{ mb: 4, p: 3, bgcolor: '#f3e8ff', borderRadius: 3, border: '1px solid #d8b4fe' }}>
+                                <Typography variant="subtitle2" color="secondary.main" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 1, fontWeight: 700 }}>
+                                    The Motion
+                                </Typography>
+                                <Typography variant="h5" fontWeight="bold" sx={{ color: '#581c87', fontStyle: 'italic' }}>
+                                    "{debateMotion}"
+                                </Typography>
+                            </Box>
+
+                            {!debateFeedback ? (
+                                <Box>
+                                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                                        Your Argument
+                                    </Typography>
+                                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                                        Are you For or Against? Make your case in 2-3 sentences.
+                                    </Typography>
+                                    <TextField
+                                        fullWidth
+                                        multiline
+                                        rows={4}
+                                        placeholder="I believe that..."
+                                        value={debateArgument}
+                                        onChange={(e) => setDebateArgument(e.target.value)}
+                                        variant="outlined"
+                                        sx={{ mb: 3 }}
+                                    />
+                                    <Button
+                                        variant="contained"
+                                        color="secondary"
+                                        size="large"
+                                        endIcon={isDebateLoading ? <CircularProgress size={20} color="inherit" /> : <Send size={20} />}
+                                        onClick={handleSubmitArgument}
+                                        disabled={isDebateLoading || !debateArgument.trim()}
+                                        fullWidth
+                                    >
+                                        {isDebateLoading ? 'Evaluating...' : 'Submit Argument'}
+                                    </Button>
+                                </Box>
+                            ) : (
+                                <Box>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+                                        <CircularProgress
+                                            variant="determinate"
+                                            value={debateFeedback.score * 10}
+                                            color={debateFeedback.score >= 7 ? 'success' : debateFeedback.score >= 4 ? 'warning' : 'error'}
+                                            size={60}
+                                            thickness={4}
+                                        />
+                                        <Box>
+                                            <Typography variant="h4" fontWeight="bold">
+                                                {debateFeedback.score}/10
+                                            </Typography>
+                                            <Typography variant="subtitle2" color="text.secondary">
+                                                Argument Strength: <strong>{debateFeedback.strength}</strong>
+                                            </Typography>
+                                        </Box>
+                                    </Box>
+
+                                    <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: '#fafafa', border: '1px solid #e0e0e0', borderRadius: 2 }}>
+                                        <Box sx={{ display: 'flex', gap: 1.5 }}>
+                                            <CheckCircle size={20} color="#16a34a" style={{ marginTop: 2 }} />
+                                            <Box>
+                                                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>Feedback</Typography>
+                                                <Typography variant="body2" color="text.secondary">{debateFeedback.feedback}</Typography>
+                                            </Box>
+                                        </Box>
+                                    </Paper>
+
+                                    <Paper elevation={0} sx={{ p: 2, bgcolor: '#fff7ed', border: '1px solid #ffedd5', borderRadius: 2 }}>
+                                        <Box sx={{ display: 'flex', gap: 1.5 }}>
+                                            <AlertCircle size={20} color="#ea580c" style={{ marginTop: 2 }} />
+                                            <Box>
+                                                <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ color: '#9a3412' }}>How to Improve</Typography>
+                                                <Typography variant="body2" sx={{ color: '#9a3412' }}>{debateFeedback.improvement}</Typography>
+                                            </Box>
+                                        </Box>
+                                    </Paper>
+
+                                    <Button
+                                        variant="outlined"
+                                        color="secondary"
+                                        onClick={() => {
+                                            setDebateFeedback(null);
+                                            setDebateArgument('');
+                                        }}
+                                        fullWidth
+                                        sx={{ mt: 3 }}
+                                    >
+                                        Try Another Argument
+                                    </Button>
+                                </Box>
+                            )}
+                        </>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Button onClick={() => setShowDebateDialog(false)}>Close</Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* AI Phrase Generator Dialog */}
+            <Dialog
+                open={showPhraseGenDialog}
+                onClose={() => setShowPhraseGenDialog(false)}
+                maxWidth="sm"
+                fullWidth
+                PaperProps={{ sx: { borderRadius: 4 } }}
+            >
+                <DialogTitle sx={{ borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
+                        <Wand2 size={24} />
+                    </Box>
+                    <Typography variant="h6" fontWeight="bold">AI Phrase Assistant</Typography>
+                </DialogTitle>
+                <DialogContent sx={{ pt: 3 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                        Can't find the right words? Describe the situation and I'll generate a professional phrase for you.
+                    </Typography>
+
+                    <FormControl fullWidth sx={{ mb: 3 }}>
+                        <InputLabel>Tone / Intent</InputLabel>
+                        <Select
+                            value={phraseIntent}
+                            label="Tone / Intent"
+                            onChange={(e) => setPhraseIntent(e.target.value)}
+                        >
+                            <MenuItem value="Professional">Professional & Formal</MenuItem>
+                            <MenuItem value="Assertive">Assertive & Firm</MenuItem>
+                            <MenuItem value="Diplomatic">Diplomatic & Soft</MenuItem>
+                            <MenuItem value="Casual">Casual & Friendly</MenuItem>
+                        </Select>
+                    </FormControl>
+
+                    <TextField
+                        fullWidth
+                        multiline
+                        rows={3}
+                        label="Describe the situation"
+                        placeholder="e.g., Someone is dominating the discussion and I want to intervene politely..."
+                        value={phraseContext}
+                        onChange={(e) => setPhraseContext(e.target.value)}
+                        variant="outlined"
+                        sx={{ mb: 3 }}
+                    />
+
+                    {generatedPhrase && (
+                        <Box sx={{ p: 2, bgcolor: 'primary.50', borderRadius: 2, border: '1px solid', borderColor: 'primary.100', position: 'relative' }}>
+                            <Typography variant="subtitle2" color="primary.main" fontWeight="bold" sx={{ mb: 1, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                                Generated Options
+                            </Typography>
+                            <Typography variant="body1" sx={{ color: '#1e293b', whiteSpace: 'pre-line' }}>
+                                {generatedPhrase}
+                            </Typography>
+                            <IconButton
+                                size="small"
+                                onClick={() => handleCopyPhrase(generatedPhrase)}
+                                sx={{ position: 'absolute', top: 8, right: 8 }}
+                            >
+                                <Copy size={16} />
+                            </IconButton>
+                        </Box>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Button onClick={() => setShowPhraseGenDialog(false)}>Close</Button>
+                    <Button
+                        variant="contained"
+                        onClick={handleGeneratePhrase}
+                        disabled={isPhraseGenLoading || !phraseContext.trim()}
+                        startIcon={isPhraseGenLoading ? <CircularProgress size={20} color="inherit" /> : <Sparkles size={20} />}
+                    >
+                        {isPhraseGenLoading ? 'Generating...' : 'Generate Magic Phrase'}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Snackbar
+                open={snackbarOpen}
+                autoHideDuration={3000}
+                onClose={() => setSnackbarOpen(false)}
+                message={snackbarMessage}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+                ContentProps={{ sx: { borderRadius: 2, bgcolor: '#1e293b' } }}
+            />
+        </Box >
     );
 };
 

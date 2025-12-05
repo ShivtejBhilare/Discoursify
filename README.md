@@ -17,7 +17,7 @@ Before you begin, ensure you have the following installed:
 
 - **Java 17 or higher** - [Download](https://www.oracle.com/java/technologies/downloads/)
 - **Node.js 18 or higher** - [Download](https://nodejs.org/)
-- **PostgreSQL 14 or higher** - [Download](https://www.postgresql.org/download/)
+- **MySQL 8.0 or higher** - [Download](https://dev.mysql.com/downloads/installer/)
 - **Maven 3.8+** - [Download](https://maven.apache.org/download.cgi)
 - **Git** - [Download](https://git-scm.com/downloads)
 
@@ -35,23 +35,24 @@ cd Project
 ```
 
 ### 2. Database Setup
-
-#### Create PostgreSQL Database
-
-```bash
-# Login to PostgreSQL
-psql -U postgres
-
-# Create database
-CREATE DATABASE discoursify;
-
-# Create user (optional)
-CREATE USER discoursify_user WITH PASSWORD 'your_password';
-GRANT ALL PRIVILEGES ON DATABASE discoursify TO discoursify_user;
-
-# Exit
-\q
-```
+ 
+ #### Option 1: Using Docker (Recommended)
+ 
+ ```bash
+ cd docker
+ docker-compose up -d
+ ```
+ 
+ This will start MySQL and Kafka containers. MySQL will be available on port 3306 with:
+ - **Username:** `root`
+ - **Password:** `pass123`
+ - **Database:** `ai_gd_platform`
+ 
+ #### Option 2: Manual Installation
+ 
+ 1. Install MySQL Server.
+ 2. Create a database named `ai_gd_platform`.
+ 3. Update `backend/src/main/resources/application.properties` with your credentials.
 
 ### 3. Backend Setup
 
@@ -61,9 +62,10 @@ Navigate to `backend/src/main/resources/application.properties` and update:
 
 ```properties
 # Database Configuration
-spring.datasource.url=jdbc:postgresql://localhost:5432/discoursify
-spring.datasource.username=your_db_username
-spring.datasource.password=your_db_password
+# Database Configuration
+spring.datasource.url=jdbc:mysql://localhost:3306/ai_gd_platform?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+spring.datasource.username=root
+spring.datasource.password=pass123
 
 # JPA/Hibernate
 spring.jpa.hibernate.ddl-auto=update
@@ -244,9 +246,9 @@ server.port=8081
 ```
 
 **Database connection failed:**
-- Verify PostgreSQL is running
+- Verify MySQL is running
 - Check database credentials in `application.properties`
-- Ensure database `discoursify` exists
+- Ensure database `ai_gd_platform` exists
 - Check firewall settings
 
 **Maven build fails:**

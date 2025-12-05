@@ -29,8 +29,14 @@ public class Session {
     private Boolean hasWaitingRoom;
     private String hostEmail;
 
+    private Integer maxParticipants;
+    private String hostRole; // "PARTICIPANT" or "OBSERVER"
+
     @ElementCollection
     private java.util.List<String> transcript;
 
     private Integer participantsCount;
+
+    @ElementCollection
+    private java.util.List<Participant> participants;
 }

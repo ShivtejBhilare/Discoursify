@@ -1,17 +1,15 @@
 version: '3.8'
 services:
 
-  postgres:
-    image: postgres:15
+  mysql:
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-      TZ: UTC
+      MYSQL_ROOT_PASSWORD: pass123
+      MYSQL_DATABASE: ai_gd_platform
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
 
   zookeeper:
     image: confluentinc/cp-zookeeper:latest
@@ -35,4 +33,4 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
 
 volumes:
-  postgres_data:
+  mysql_data:

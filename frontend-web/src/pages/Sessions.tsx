@@ -1,4 +1,3 @@
-import React from 'react';
 import { Box, Grid, Paper, Typography, Button, Chip } from '@mui/material';
 import { Plus, Hash, Users, Clock, Lock, Unlock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -10,12 +9,13 @@ const Sessions = () => {
     const { sessions, joinSession } = useSession();
     const { userEmail } = useAuth();
 
-    const publicSessions = sessions.filter(s => s.type === 'public' && !s.isLocked);
+    // Show all active sessions (not completed)
+    const availableSessions = sessions.filter(s => s.status !== 'COMPLETED');
 
-    const handleJoinSession = (sessionId: string) => {
+    const handleJoinSession = async (sessionId: string) => {
         if (!userEmail) return;
 
-        joinSession(sessionId, {
+        await joinSession(sessionId, {
             name: userEmail.split('@')[0],
             email: userEmail,
             isHost: false,
@@ -32,7 +32,7 @@ const Sessions = () => {
                         Join a Session 🎯
                     </Typography>
                     <Typography color="text.secondary">
-                        Join public sessions or enter a code for private sessions
+                        Browse all active sessions or enter a code
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 2 }}>
@@ -55,16 +55,16 @@ const Sessions = () => {
                 </Box>
             </Box>
 
-            {/* Public Sessions */}
+            {/* All Sessions */}
             <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
-                Public Sessions ({publicSessions.length})
+                Available Sessions ({availableSessions.length})
             </Typography>
 
-            {publicSessions.length === 0 ? (
+            {availableSessions.length === 0 ? (
                 <Paper elevation={0} sx={{ p: 6, borderRadius: 4, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
                     <Users size={48} color="#ccc" />
                     <Typography variant="h6" color="text.secondary" sx={{ mt: 2, mb: 1 }}>
-                        No Public Sessions Available
+                        No Active Sessions Available
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
                         Be the first to create a session!
@@ -80,7 +80,7 @@ const Sessions = () => {
                 </Paper>
             ) : (
                 <Grid container spacing={3}>
-                    {publicSessions.map((session) => {
+                    {availableSessions.map((session) => {
                         const timeElapsed = session.startTime
                             ? Math.floor((Date.now() - new Date(session.startTime).getTime()) / 60000)
                             : 0;

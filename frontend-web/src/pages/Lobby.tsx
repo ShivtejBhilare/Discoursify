@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Container, Typography, Button, List, ListItem, ListItemText, Paper, TextField, Box } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
+import { useSession } from '../context/SessionContext';
+import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 
 interface Session {
@@ -20,7 +22,7 @@ const Lobby = () => {
 
     const fetchSessions = async () => {
         try {
-            const response = await axios.get('http://localhost:8081/api/sessions');
+            const response = await axios.get(`${import.meta.env.VITE_API_URL}/sessions`);
             setSessions(response.data);
         } catch (error) {
             console.error('Error fetching sessions:', error);
@@ -30,12 +32,26 @@ const Lobby = () => {
     const createSession = async () => {
         if (!newTopic) return;
         try {
-            await axios.post('http://localhost:8081/api/sessions', { topic: newTopic });
+            await axios.post(`${import.meta.env.VITE_API_URL}/sessions`, { topic: newTopic });
             setNewTopic('');
             fetchSessions();
         } catch (error) {
             console.error('Error creating session:', error);
         }
+    };
+
+    const { joinSession } = useSession();
+    const { userEmail } = useAuth();
+
+    const handleJoin = async (sessionId: string) => {
+        if (!userEmail) return;
+
+        await joinSession(sessionId, {
+            name: userEmail.split('@')[0],
+            email: userEmail,
+            isHost: false
+        });
+        navigate(`/session/${sessionId}`);
     };
 
     return (
@@ -63,7 +79,7 @@ const Lobby = () => {
                     <Paper key={session.id} sx={{ mb: 2 }}>
                         <ListItem
                             secondaryAction={
-                                <Button variant="outlined" onClick={() => navigate(`/session/${session.id}`)}>
+                                <Button variant="outlined" onClick={() => handleJoin(session.id)}>
                                     Join
                                 </Button>
                             }

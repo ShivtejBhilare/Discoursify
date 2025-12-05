@@ -1,6 +1,6 @@
 import { Box, Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Typography, Avatar, IconButton, AppBar, Toolbar, useMediaQuery, useTheme } from '@mui/material';
 import { LayoutDashboard, Video, Users, FileText, BarChart2, BookOpen, Settings, LogOut, Menu as MenuIcon } from 'lucide-react';
-import { useNavigate, useLocation, Outlet } from 'react-router-dom';
+import { useNavigate, useLocation, Outlet, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState } from 'react';
 
@@ -18,7 +18,7 @@ const menuItems = [
 const Layout = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const { userEmail, logout } = useAuth();
+    const { userEmail, userRole, logout } = useAuth();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('md'));
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -32,14 +32,9 @@ const Layout = () => {
         navigate('/login');
     };
 
-    const handleNavigation = (path: string) => {
-        navigate(path);
-        if (isMobile) {
-            setMobileOpen(false);
-        }
-    };
 
-    const isAdmin = userEmail === 'bhilareshivtejofficial@gmail.com';
+
+    const isAdmin = userRole === 'ADMIN';
 
     const drawerContent = (
         <>
@@ -61,7 +56,9 @@ const Layout = () => {
                     {menuItems.map((item) => (
                         <ListItem key={item.text} disablePadding sx={{ mb: 0.5 }}>
                             <ListItemButton
-                                onClick={() => handleNavigation(item.path)}
+                                component={Link}
+                                to={item.path}
+                                onClick={() => isMobile && setMobileOpen(false)}
                                 selected={location.pathname === item.path}
                                 sx={{
                                     borderRadius: 2,
@@ -89,7 +86,9 @@ const Layout = () => {
                     {isAdmin && (
                         <ListItem disablePadding sx={{ mb: 0.5 }}>
                             <ListItemButton
-                                onClick={() => handleNavigation('/admin')}
+                                component={Link}
+                                to="/admin"
+                                onClick={() => isMobile && setMobileOpen(false)}
                                 selected={location.pathname === '/admin'}
                                 sx={{
                                     borderRadius: 2,

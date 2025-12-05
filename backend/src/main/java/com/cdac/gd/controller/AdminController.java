@@ -82,25 +82,47 @@ public class AdminController {
         return ResponseEntity.ok(adminService.toggleUserBan(id, banned, adminEmail, ipAddress));
     }
 
+    @Autowired
+    private org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
+
     /**
      * Force end a session
      */
     @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Map<String, String>> forceEndSession(
             @PathVariable UUID id,
-            @RequestBody Map<String, String> request,
             HttpServletRequest httpRequest) {
-        String adminEmail = request.getOrDefault("adminEmail", "admin@example.com");
+        String adminEmail = "admin@example.com"; // Default for now
         String ipAddress = httpRequest.getRemoteAddr();
         adminService.forceEndSession(id, adminEmail, ipAddress);
+
+        // Broadcast deletion
+        Map<String, Object> update = new HashMap<>();
+        update.put("id", id);
+        update.put("status", "DELETED");
+        messagingTemplate.convertAndSend("/topic/sessions", update);
+
         return ResponseEntity.ok(Map.of("message", "Session ended successfully"));
+    }
+
+    /**
+     * Create a new user
+     */
+    @PostMapping("/users")
+    public ResponseEntity<User> createUser(
+            @RequestBody User user,
+            HttpServletRequest httpRequest) {
+        // Default password or other fields if needed
+        String adminEmail = "admin@example.com"; // Should get from security context
+        String ipAddress = httpRequest.getRemoteAddr();
+        return ResponseEntity.ok(adminService.createUser(user, adminEmail, ipAddress));
     }
 
     /**
      * Get system logs
      */
     @GetMapping("/logs")
-    public ResponseEntity<List<Map<String, Object>>> getSystemLogs(
+    public ResponseEntity<List<AuditLog>> getSystemLogs(
             @RequestParam(defaultValue = "all") String level,
             @RequestParam(defaultValue = "100") int limit) {
         return ResponseEntity.ok(adminService.getSystemLogs(level, limit));

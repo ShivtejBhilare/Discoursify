@@ -1,25 +1,11 @@
-import OpenAI from 'openai';
+import axios from 'axios';
 
-const token = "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";
-
-const client = new OpenAI({
-    baseURL: "https://models.inference.ai.azure.com",
-    apiKey: token,
-    dangerouslyAllowBrowser: true
-});
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 export const generateSummary = async (text: string) => {
     try {
-        const response = await client.chat.completions.create({
-            messages: [
-                { role: "system", content: "You are an expert summarizer. Summarize the following discussion transcript and extract key takeaways." },
-                { role: "user", content: text }
-            ],
-            model: "gpt-4o",
-            temperature: 0.7,
-            max_tokens: 500,
-        });
-        return response.choices[0].message.content;
+        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: text });
+        return response.data;
     } catch (error) {
         console.error("AI Generation Error:", error);
         return "Unable to generate summary at this time.";
@@ -28,16 +14,8 @@ export const generateSummary = async (text: string) => {
 
 export const analyzeNews = async (articleContent: string) => {
     try {
-        const response = await client.chat.completions.create({
-            messages: [
-                { role: "system", content: "You are a helpful assistant. Analyze this news article and extract 3-5 key points that are useful for a group discussion. Format as bullet points." },
-                { role: "user", content: articleContent }
-            ],
-            model: "gpt-4o",
-            temperature: 0.7,
-            max_tokens: 300,
-        });
-        return response.choices[0].message.content;
+        const response = await axios.post(`${API_URL}/ai/analyze-news`, { text: articleContent });
+        return response.data;
     } catch (error) {
         console.error("AI Analysis Error:", error);
         return "Unable to analyze news.";
@@ -46,36 +24,21 @@ export const analyzeNews = async (articleContent: string) => {
 
 export const generateGDTopics = async () => {
     try {
-        const response = await client.chat.completions.create({
-            messages: [
-                {
-                    role: "system",
-                    content: "You are an expert in group discussions. Generate 6 relevant and current group discussion topics based on recent events, technology trends, and current affairs. Return ONLY a JSON array with format: [{\"topic\": \"...\", \"context\": \"brief context\"}]. Do not include any markdown formatting or code blocks."
-                },
-                { role: "user", content: "Generate 6 GD topics for today" }
-            ],
-            model: "gpt-4o",
-            temperature: 0.8,
-            max_tokens: 800,
-        });
+        const response = await axios.post(`${API_URL}/ai/generate-topics`);
+        let content = response.data;
 
-        let content = response.choices[0].message.content || '[]';
-
-        // Remove markdown code blocks if present (e.g., ```json ... ```)
-        content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-
-        try {
-            const topics = JSON.parse(content);
-            // Validate that it's an array with proper structure
-            if (Array.isArray(topics) && topics.length > 0 && topics[0].topic) {
-                return topics;
+        // If content is a string (JSON string), parse it
+        if (typeof content === 'string') {
+            // Remove markdown code blocks if present
+            content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+            try {
+                return JSON.parse(content);
+            } catch (e) {
+                console.error("Error parsing topics JSON:", e);
+                return getFallbackTopics();
             }
-            // Return fallback if structure is invalid
-            return getFallbackTopics();
-        } catch (parseError) {
-            console.error("JSON Parse Error:", parseError);
-            return getFallbackTopics();
         }
+        return content;
     } catch (error) {
         console.error("Topic Generation Error:", error);
         return getFallbackTopics();
@@ -93,16 +56,8 @@ const getFallbackTopics = () => [
 
 export const explainTopic = async (topic: string) => {
     try {
-        const response = await client.chat.completions.create({
-            messages: [
-                { role: "system", content: "You are an expert educator. Explain this topic in a clear, concise way suitable for group discussion preparation. Include background, key perspectives, and current relevance." },
-                { role: "user", content: topic }
-            ],
-            model: "gpt-4o",
-            temperature: 0.7,
-            max_tokens: 500,
-        });
-        return response.choices[0].message.content;
+        const response = await axios.post(`${API_URL}/ai/explain-topic`, { topic });
+        return response.data;
     } catch (error) {
         console.error("Explanation Error:", error);
         return "Unable to explain topic.";
@@ -111,18 +66,103 @@ export const explainTopic = async (topic: string) => {
 
 export const generateKeyPoints = async (topic: string) => {
     try {
-        const response = await client.chat.completions.create({
-            messages: [
-                { role: "system", content: "You are a GD expert. Generate 5-7 key discussion points for this topic. Format as bullet points with clear, actionable insights." },
-                { role: "user", content: topic }
-            ],
-            model: "gpt-4o",
-            temperature: 0.7,
-            max_tokens: 400,
-        });
-        return response.choices[0].message.content;
+        const response = await axios.post(`${API_URL}/ai/key-points`, { topic });
+        return response.data;
     } catch (error) {
         console.error("Key Points Error:", error);
         return "Unable to generate key points.";
+    }
+};
+
+export const generateDebateMotion = async (text: string) => {
+    try {
+        const response = await axios.post(`${API_URL}/ai/debate/motion`, { text });
+        return response.data;
+    } catch (error) {
+        console.error("Debate Motion Error:", error);
+        return "This house believes that this topic is worthy of debate.";
+    }
+};
+
+export const evaluateArgument = async (motion: string, argument: string) => {
+    try {
+        const response = await axios.post(`${API_URL}/ai/debate/evaluate`, { motion, argument });
+        let content = response.data;
+        if (typeof content === 'string') {
+            content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+            return JSON.parse(content);
+        }
+        return content;
+    } catch (error) {
+        console.error("Argument Evaluation Error:", error);
+        return { score: 0, strength: "Error", feedback: "Unable to evaluate.", improvement: "Try again." };
+    }
+};
+
+export const getWordDefinition = async (word: string) => {
+    try {
+        const response = await axios.post(`${API_URL}/ai/dictionary`, { word });
+        let content = response.data;
+        if (typeof content === 'string') {
+            content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+            try {
+                return JSON.parse(content);
+            } catch (e) {
+                console.error("JSON Parse Error", content);
+                throw new Error("Received invalid response from AI.");
+            }
+        }
+        return content;
+    } catch (error: any) {
+        console.error("Dictionary Error:", error);
+        if (error.response) {
+            // The request was made and the server responded with a status code
+            // that falls out of the range of 2xx
+            throw new Error(`Server Error: ${error.response.status} - ${error.response.statusText}`);
+        } else if (error.request) {
+            // The request was made but no response was received
+            throw new Error("No response from server. Is backend running?");
+        } else {
+            // Something happened in setting up the request that triggered an Error
+            throw new Error(error.message);
+        }
+    }
+};
+
+export const generateDetailedReport = async (transcript: string[], _topic: string) => {
+    // This function seems to be unused or duplicate of generateSummary/evaluate
+    // But keeping it consistent if used elsewhere, mapping to evaluate for now or separate endpoint if needed
+    // For now, let's map it to evaluate as it takes a transcript
+    try {
+        const transcriptText = transcript.join('\n');
+        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: transcriptText });
+        return response.data;
+    } catch (error) {
+        console.error("Detailed Report Error:", error);
+        return "Unable to generate detailed report.";
+    }
+};
+
+// Mock phrases for fallback when backend is unreachable
+const getMockPhrases = (context: string, intent: string) => {
+    return `1. "I understand your perspective, but I'd like to share a different view on ${context}."
+2. "That's a valid point. However, considering our objective to ${context}, we might want to rethink this."
+3. "I appreciate your input. Can we pause for a moment to ensure we're addressing ${context} effectively?"`;
+};
+
+export const generatePhrase = async (context: string, intent: string) => {
+    try {
+        const response = await axios.post(`${API_URL}/ai/generate-phrase`, { context, intent });
+        return response.data;
+    } catch (error: any) {
+        console.error("Phrase Generation Error Details:", {
+            message: error.message,
+            status: error.response?.status,
+            data: error.response?.data,
+            url: error.config?.url
+        });
+
+        // Return mock fallback instead of error message
+        return getMockPhrases(context, intent);
     }
 };

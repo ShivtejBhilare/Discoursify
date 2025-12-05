@@ -19,4 +19,10 @@ public class ContentController {
     public ResponseEntity<Map<String, Object>> getNews(@RequestParam String query) {
         return ResponseEntity.ok(contentService.getNews(query));
     }
+
+    @GetMapping("/headlines")
+    public ResponseEntity<Map<String, Object>> getTopHeadlines(
+            @RequestParam(required = false, defaultValue = "All") String category) {
+        return ResponseEntity.ok(contentService.getTopHeadlines(category));
+    }
 }

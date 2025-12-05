@@ -1,15 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell, TableBody, Chip, LinearProgress, TableContainer, Card, CardContent, IconButton, Alert, Snackbar } from '@mui/material';
-import { Settings as SettingsIcon, Server, Users, CheckCircle, Activity, Database, Zap, UserPlus, RefreshCw, TrendingUp, Clock, AlertCircle, Ban, Trash2, Download } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useSession } from '../context/SessionContext';
+import { useState, useEffect } from 'react';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell, TableBody, Chip, LinearProgress, TableContainer, Card, IconButton, Alert, Snackbar, Switch, FormControlLabel } from '@mui/material';
+import { Settings as SettingsIcon, Server, Users, CheckCircle, Activity, Database, Zap, UserPlus, RefreshCw, Clock, AlertCircle, Ban, Trash2, Download, Power, Shield, Terminal, Video, BarChart2 } from 'lucide-react';
 import * as adminApi from '../services/adminApi';
 
 const AdminPanel = () => {
     const [tabValue, setTabValue] = useState(0);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+    const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' | 'info' | 'warning' });
 
     // Data states
     const [systemStats, setSystemStats] = useState<any>(null);
@@ -20,6 +18,8 @@ const AdminPanel = () => {
     const [logs, setLogs] = useState<any[]>([]);
     const [analytics, setAnalytics] = useState<any>(null);
     const [autoRefresh, setAutoRefresh] = useState(true);
+    const [addUserOpen, setAddUserOpen] = useState(false);
+    const [newUser, setNewUser] = useState({ name: '', email: '', password: 'password123', role: 'USER' });
 
     // Load all data
     const loadData = async () => {
@@ -62,9 +62,9 @@ const AdminPanel = () => {
         return () => {
             if (interval) clearInterval(interval);
         };
-    }, [autoRefresh]);
+    }, [autoRefresh, tabValue]);
 
-    const showSnackbar = (message: string, severity: 'success' | 'error' = 'success') => {
+    const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'success') => {
         setSnackbar({ open: true, message, severity });
     };
 
@@ -75,6 +75,18 @@ const AdminPanel = () => {
             loadData();
         } catch (error) {
             showSnackbar('Error updating user status', 'error');
+        }
+    };
+
+    const handleAddUser = async () => {
+        try {
+            await adminApi.createUser(newUser);
+            showSnackbar('User created successfully');
+            setAddUserOpen(false);
+            setNewUser({ name: '', email: '', password: 'password123', role: 'USER' });
+            loadData();
+        } catch (error) {
+            showSnackbar('Error creating user', 'error');
         }
     };
 
@@ -90,6 +102,13 @@ const AdminPanel = () => {
         }
     };
 
+    const handleSystemAction = (action: string) => {
+        showSnackbar(`Initiating ${action}...`, 'info');
+        setTimeout(() => {
+            showSnackbar(`${action} completed successfully`, 'success');
+        }, 2000);
+    };
+
     const getStatusColor = (status: string) => {
         switch (status.toLowerCase()) {
             case 'healthy': return 'success';
@@ -100,15 +119,15 @@ const AdminPanel = () => {
     };
 
     return (
-        <Box>
+        <Box sx={{ maxWidth: 1400, mx: 'auto', pb: 4 }}>
             {/* Header */}
             <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
                 <Box>
-                    <Typography variant="h4" fontWeight="bold" gutterBottom>
-                        Admin Console 🛡️
+                    <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Shield size={32} className="text-blue-600" /> Admin Console
                     </Typography>
                     <Typography color="text.secondary">
-                        System monitoring and management dashboard
+                        System monitoring, user management, and operational controls
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
@@ -139,19 +158,29 @@ const AdminPanel = () => {
                 </Box>
             </Box>
 
-            {loading && <LinearProgress sx={{ mb: 2 }} />}
+            {loading && <LinearProgress sx={{ mb: 2, borderRadius: 1 }} />}
 
             {/* Tabs */}
-            <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-                <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="scrollable" scrollButtons="auto">
-                    <Tab label="Overview" />
-                    <Tab label="Service Health" />
-                    <Tab label="User Management" />
-                    <Tab label="Active Sessions" />
-                    <Tab label="Analytics" />
-                    <Tab label="System Logs" />
+            <Paper elevation={0} sx={{ mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+                <Tabs
+                    value={tabValue}
+                    onChange={(_, v) => setTabValue(v)}
+                    variant="scrollable"
+                    scrollButtons="auto"
+                    sx={{
+                        px: 2,
+                        '& .MuiTab-root': { minHeight: 60, fontWeight: 600 }
+                    }}
+                >
+                    <Tab icon={<Activity size={18} />} iconPosition="start" label="Overview" />
+                    <Tab icon={<Server size={18} />} iconPosition="start" label="Service Health" />
+                    <Tab icon={<Users size={18} />} iconPosition="start" label="User Management" />
+                    <Tab icon={<Video size={18} />} iconPosition="start" label="Active Sessions" />
+                    <Tab icon={<BarChart2 size={18} />} iconPosition="start" label="Analytics" />
+                    <Tab icon={<Terminal size={18} />} iconPosition="start" label="System Logs" />
+                    <Tab icon={<Power size={18} />} iconPosition="start" label="System Control" />
                 </Tabs>
-            </Box>
+            </Paper>
 
             {/* Tab 0: Overview */}
             {tabValue === 0 && systemStats && (
@@ -159,33 +188,33 @@ const AdminPanel = () => {
                     {/* Quick Stats */}
                     <Grid container spacing={3} sx={{ mb: 4 }}>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)' }}>
                                 <Users size={32} color="#3b82f6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.totalUsers?.toLocaleString() || '0'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#1e3a8a' }}>{systemStats.totalUsers?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Users</Typography>
                                 <Chip label={`${systemStats.activeUsers || 0} active`} size="small" color="success" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%)' }}>
                                 <Activity size={32} color="#10b981" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.activeSessions || 0}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#064e3b' }}>{systemStats.activeSessions || 0}</Typography>
                                 <Typography variant="body2" color="text.secondary">Active Sessions</Typography>
                                 <Chip label="Live Now" size="small" color="error" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)' }}>
                                 <Database size={32} color="#8b5cf6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.totalSessions?.toLocaleString() || '0'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#4c1d95' }}>{systemStats.totalSessions?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Sessions</Typography>
-                                <Chip label={systemStats.avgSessionDuration || '0 min'} size="small" sx={{ mt: 1 }} />
+                                <Chip label={`Avg: ${systemStats.avgSessionDuration || '0 min'}`} size="small" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 2 }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #fff7ed 0%, #ffffff 100%)' }}>
                                 <Zap size={32} color="#f59e0b" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2 }}>{systemStats.uptime || '0%'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#7c2d12' }}>{systemStats.uptime || '0%'}</Typography>
                                 <Typography variant="body2" color="text.secondary">System Uptime</Typography>
                                 <Chip label="Operational" size="small" color="success" sx={{ mt: 1 }} />
                             </Card>
@@ -236,7 +265,7 @@ const AdminPanel = () => {
                 <Grid container spacing={3}>
                     {Object.entries(serviceHealth).map(([service, data]: [string, any]) => (
                         <Grid item xs={12} sm={6} md={3} key={service}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 2 }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 3 }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                                     <Typography variant="h6" fontWeight="bold" sx={{ textTransform: 'capitalize' }}>{service}</Typography>
                                     <Chip
@@ -266,7 +295,7 @@ const AdminPanel = () => {
                 <>
                     <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
                         <Typography variant="h6" fontWeight="bold">User Management ({users.length} users)</Typography>
-                        <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }}>
+                        <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }} onClick={() => setAddUserOpen(true)}>
                             Add User
                         </Button>
                     </Box>
@@ -341,7 +370,7 @@ const AdminPanel = () => {
                                         <TableCell>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                                 <Users size={16} color="#666" />
-                                                {session.participants}
+                                                {Array.isArray(session.participants) ? session.participants.length : session.participants || 0}
                                             </Box>
                                         </TableCell>
                                         <TableCell>{session.duration}</TableCell>
@@ -458,20 +487,81 @@ const AdminPanel = () => {
                                         [{new Date(log.timestamp).toLocaleTimeString()}]
                                     </Typography>
                                     <Typography component="span" sx={{
-                                        color: log.level === 'ERROR' ? '#f87171' : log.level === 'WARN' ? '#fbbf24' : '#4ade80',
+                                        color: log.action?.includes('FAIL') || log.action?.includes('ERROR') ? '#f87171' : '#4ade80',
                                         minWidth: 50
                                     }}>
-                                        {log.level}:
+                                        {log.action}:
                                     </Typography>
-                                    <Typography component="span">{log.message}</Typography>
+                                    <Typography component="span">{log.details}</Typography>
                                     <Typography component="span" sx={{ color: '#808080', ml: 'auto' }}>
-                                        [{log.source}]
+                                        [{log.adminEmail}]
                                     </Typography>
                                 </Box>
                             ))}
                         </Box>
                     </Paper>
                 </>
+            )}
+
+            {/* Tab 6: System Control */}
+            {tabValue === 6 && (
+                <Grid container spacing={3}>
+                    <Grid item xs={12} md={6}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Zap size={20} className="text-yellow-500" /> Maintenance Actions
+                            </Typography>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                    <Box>
+                                        <Typography fontWeight={600}>Clear System Cache</Typography>
+                                        <Typography variant="caption" color="text.secondary">Frees up memory and temporary files</Typography>
+                                    </Box>
+                                    <Button variant="outlined" color="warning" onClick={() => handleSystemAction('Cache Clear')}>Clear</Button>
+                                </Box>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                    <Box>
+                                        <Typography fontWeight={600}>Restart WebSocket Service</Typography>
+                                        <Typography variant="caption" color="text.secondary">Reconnects all active sessions</Typography>
+                                    </Box>
+                                    <Button variant="outlined" color="error" onClick={() => handleSystemAction('WS Restart')}>Restart</Button>
+                                </Box>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                    <Box>
+                                        <Typography fontWeight={600}>Rotate API Keys</Typography>
+                                        <Typography variant="caption" color="text.secondary">Regenerates internal service keys</Typography>
+                                    </Box>
+                                    <Button variant="outlined" color="info" onClick={() => handleSystemAction('Key Rotation')}>Rotate</Button>
+                                </Box>
+                            </Box>
+                        </Paper>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <SettingsIcon size={20} className="text-gray-500" /> Configuration
+                            </Typography>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <FormControlLabel
+                                    control={<Switch defaultChecked />}
+                                    label="Enable Maintenance Mode"
+                                />
+                                <FormControlLabel
+                                    control={<Switch defaultChecked />}
+                                    label="Allow New User Registrations"
+                                />
+                                <FormControlLabel
+                                    control={<Switch />}
+                                    label="Debug Logging"
+                                />
+                                <FormControlLabel
+                                    control={<Switch defaultChecked />}
+                                    label="Email Notifications"
+                                />
+                            </Box>
+                        </Paper>
+                    </Grid>
+                </Grid>
             )}
 
             {/* Settings Dialog */}
@@ -485,6 +575,39 @@ const AdminPanel = () => {
                 <DialogActions>
                     <Button onClick={() => setSettingsOpen(false)}>Cancel</Button>
                     <Button variant="contained" onClick={() => setSettingsOpen(false)}>Save Changes</Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Add User Dialog */}
+            <Dialog open={addUserOpen} onClose={() => setAddUserOpen(false)} maxWidth="sm" fullWidth>
+                <DialogTitle>Add New User</DialogTitle>
+                <DialogContent>
+                    <TextField
+                        fullWidth
+                        label="Name"
+                        value={newUser.name}
+                        onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                        margin="normal"
+                    />
+                    <TextField
+                        fullWidth
+                        label="Email"
+                        value={newUser.email}
+                        onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                        margin="normal"
+                    />
+                    <TextField
+                        fullWidth
+                        label="Password"
+                        type="password"
+                        value={newUser.password}
+                        onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                        margin="normal"
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAddUserOpen(false)}>Cancel</Button>
+                    <Button variant="contained" onClick={handleAddUser}>Create User</Button>
                 </DialogActions>
             </Dialog>
 

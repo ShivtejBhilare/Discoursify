@@ -8,12 +8,14 @@ import { generateGDTopics } from '../services/ai';
 
 const CreateSession = () => {
     const navigate = useNavigate();
-    const { createSession } = useSession();
+    const { createSession, startSession } = useSession();
     const { userEmail } = useAuth();
 
     const [topic, setTopic] = useState('');
     const [sessionType, setSessionType] = useState<'public' | 'private'>('public');
     const [timeLimit, setTimeLimit] = useState(60);
+    const [maxParticipants, setMaxParticipants] = useState(10);
+    const [hostRole, setHostRole] = useState<'PARTICIPANT' | 'OBSERVER'>('PARTICIPANT');
     const [hasWaitingRoom, setHasWaitingRoom] = useState(false);
     const [scheduleType, setScheduleType] = useState<'now' | 'later'>('now');
     const [scheduledDate, setScheduledDate] = useState('');
@@ -71,10 +73,15 @@ const CreateSession = () => {
                 hostId: userEmail,
                 hostEmail: userEmail,
                 timeLimit,
+                maxParticipants,
+                hostRole,
                 hasWaitingRoom,
             }, hostInfo);
 
             if (scheduleType === 'now') {
+                // Start the session immediately
+                await startSession(sessionId);
+
                 setCreatedCode(sessionId);
                 setShowSuccess(true);
 
@@ -392,6 +399,35 @@ const CreateSession = () => {
                             </Paper>
                         </Box>
 
+                        {/* Max Participants and Host Role */}
+                        <Box sx={{ mb: 4 }}>
+                            <Grid container spacing={3}>
+                                <Grid item xs={12} md={6}>
+                                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                                        Max Participants
+                                    </Typography>
+                                    <TextField
+                                        fullWidth
+                                        type="number"
+                                        value={maxParticipants}
+                                        onChange={(e) => setMaxParticipants(Number(e.target.value))}
+                                        inputProps={{ min: 2, max: 100 }}
+                                    />
+                                </Grid>
+                                <Grid item xs={12} md={6}>
+                                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                                        Your Role
+                                    </Typography>
+                                    <FormControl fullWidth>
+                                        <Select value={hostRole} onChange={(e) => setHostRole(e.target.value as 'PARTICIPANT' | 'OBSERVER')}>
+                                            <MenuItem value="PARTICIPANT">Participant (Evaluated)</MenuItem>
+                                            <MenuItem value="OBSERVER">Observer (Not Evaluated)</MenuItem>
+                                        </Select>
+                                    </FormControl>
+                                </Grid>
+                            </Grid>
+                        </Box>
+
                         {/* Create Button */}
                         <Button
                             fullWidth
@@ -449,6 +485,20 @@ const CreateSession = () => {
                                 <Users size={16} color="#666" />
                                 <Typography variant="body2">
                                     <strong>Waiting Room:</strong> {hasWaitingRoom ? 'Enabled' : 'Disabled'}
+                                </Typography>
+                            </Box>
+
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                                <Users size={16} color="#666" />
+                                <Typography variant="body2">
+                                    <strong>Max Participants:</strong> {maxParticipants}
+                                </Typography>
+                            </Box>
+
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                                <Users size={16} color="#666" />
+                                <Typography variant="body2">
+                                    <strong>Host Role:</strong> {hostRole === 'PARTICIPANT' ? 'Participant' : 'Observer'}
                                 </Typography>
                             </Box>
                         </Box>

@@ -1,26 +1,68 @@
-import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField } from '@mui/material';
-import { Search, Calendar, Clock, FileText, Video, Users } from 'lucide-react';
+import { Box, Grid, Paper, Typography, Button, Chip, InputAdornment, TextField, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Card, CardContent, CardActions, CircularProgress } from '@mui/material';
+import { Search, Calendar, Clock, Trash2, RefreshCw, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
+import { useState, useEffect } from 'react';
+import axios from 'axios';
 
 const Recordings = () => {
     const navigate = useNavigate();
-    const { sessions } = useSession();
+    const { sessions, loading, refreshSessions } = useSession();
+    const [deleteId, setDeleteId] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (refreshSessions) {
+            refreshSessions();
+        }
+    }, []);
+
+    const handleDelete = async () => {
+        if (deleteId) {
+            try {
+                await axios.delete(`${import.meta.env.VITE_API_URL}/sessions/${deleteId}`);
+                setDeleteId(null);
+                if (refreshSessions) {
+                    refreshSessions();
+                } else {
+                    window.location.reload();
+                }
+            } catch (error) {
+                console.error("Error deleting session:", error);
+            }
+        }
+    };
 
     // Filter for completed sessions
-    // In a real app, you might want to filter by status === 'COMPLETED'
-    // For now, we'll show all sessions that have a start time
-    const completedSessions = sessions.filter(s => s.startTime);
+    console.log("All Sessions:", sessions);
+    const completedSessions = sessions.filter(s => s.status === 'COMPLETED');
+    console.log("Completed Sessions:", completedSessions);
+
+    if (loading) {
+        return (
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+                <CircularProgress />
+            </Box>
+        );
+    }
 
     return (
-        <Box>
-            <Box sx={{ mb: 4 }}>
-                <Typography variant="h4" fontWeight="bold" gutterBottom>
-                    Session Recordings & Summaries 🎥
-                </Typography>
-                <Typography color="text.secondary">
-                    Review past sessions with AI-generated summaries
-                </Typography>
+        <Box sx={{ p: 4 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
+                <Box>
+                    <Typography variant="h4" fontWeight="bold" gutterBottom>
+                        Session Recordings & Summaries 🎥
+                    </Typography>
+                    <Typography color="text.secondary">
+                        Review past sessions with AI-generated summaries
+                    </Typography>
+                </Box>
+                <Button
+                    startIcon={<RefreshCw />}
+                    onClick={() => refreshSessions && refreshSessions()}
+                    variant="outlined"
+                >
+                    Refresh List
+                </Button>
             </Box>
 
             {/* Search & Filter */}
@@ -41,71 +83,110 @@ const Recordings = () => {
                 <Button variant="outlined" sx={{ borderRadius: 2, minWidth: 120 }}>All Categories</Button>
             </Paper>
 
-            {/* Recordings Grid */}
             <Grid container spacing={3}>
                 {completedSessions.length === 0 ? (
                     <Grid item xs={12}>
-                        <Paper elevation={0} sx={{ p: 4, textAlign: 'center', borderRadius: 4, border: '1px dashed', borderColor: 'divider' }}>
-                            <Typography variant="h6" color="text.secondary">
-                                No recordings available yet.
-                            </Typography>
-                            <Button
-                                variant="contained"
-                                sx={{ mt: 2 }}
-                                onClick={() => navigate('/create')}
-                            >
-                                Create a Session
-                            </Button>
+                        <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
+                            <Typography color="text.secondary">No recordings found.</Typography>
                         </Paper>
                     </Grid>
                 ) : (
-                    completedSessions.map((rec) => (
-                        <Grid item xs={12} md={4} key={rec.id}>
-                            <Paper elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider', overflow: 'hidden', transition: 'transform 0.2s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 12px 24px rgba(0,0,0,0.05)' } }}>
-                                {/* Thumbnail Placeholder */}
-                                <Box sx={{ height: 180, bgcolor: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', position: 'relative' }}>
-                                    <Video size={48} />
-                                    <Chip label="AI Summary" size="small" icon={<FileText size={14} color="white" />} sx={{ position: 'absolute', top: 12, right: 12, bgcolor: 'rgba(255,255,255,0.2)', color: 'white', border: 'none' }} />
-                                </Box>
+                    completedSessions.map((session) => {
+                        // Check if session ended recently (less than 2 minutes ago) to show "AI Evaluating"
+                        const isProcessing = session.endTime && (new Date().getTime() - new Date(session.endTime).getTime() < 120000);
 
-                                <Box sx={{ p: 3 }}>
-                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                                        <Chip label={rec.type || 'Public'} size="small" variant="outlined" sx={{ borderRadius: 1 }} />
-                                    </Box>
-                                    <Typography variant="h6" fontWeight="bold" sx={{ mb: 1, lineHeight: 1.3, height: 54, overflow: 'hidden' }}>
-                                        {rec.topic}
-                                    </Typography>
-                                    <Typography variant="body2" color="text.secondary" gutterBottom>
-                                        {rec.description || 'No description available'}
-                                    </Typography>
-
-                                    <Box sx={{ display: 'flex', gap: 2, mt: 2, mb: 3, color: 'text.secondary', fontSize: '0.875rem' }}>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                            <Calendar size={14} /> {rec.startTime ? new Date(rec.startTime).toLocaleDateString() : 'N/A'}
-                                        </Box>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                            <Clock size={14} /> {rec.timeLimit ? `${rec.timeLimit}m` : 'N/A'}
-                                        </Box>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                            <Users size={14} /> {rec.participants ? rec.participants.length : 0} participants
-                                        </Box>
-                                    </Box>
-
-                                    <Button
-                                        fullWidth
-                                        variant="contained"
-                                        startIcon={<FileText size={18} />}
-                                        onClick={() => navigate(`/recordings/${rec.id}`)}
-                                        sx={{ borderRadius: 2, bgcolor: '#8b5cf6', '&:hover': { bgcolor: '#7c3aed' } }}
+                        return (
+                            <Grid item xs={12} md={6} lg={4} key={session.id}>
+                                <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+                                    <IconButton
+                                        sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'rgba(255,255,255,0.8)', zIndex: 1 }}
+                                        size="small"
+                                        color="error"
+                                        onClick={() => setDeleteId(session.id)}
                                     >
-                                        View Summary & Report
-                                    </Button>
-                                </Box>
-                            </Paper>
-                        </Grid>
-                    ))
+                                        <Trash2 size={16} />
+                                    </IconButton>
+                                    <CardContent sx={{ flexGrow: 1 }}>
+                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                                            <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ pr: 4 }}>
+                                                {session.topic}
+                                            </Typography>
+                                        </Box>
+
+                                        {isProcessing ? (
+                                            <Box sx={{ mb: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                                <Chip
+                                                    icon={<CircularProgress size={12} />}
+                                                    label="AI Evaluating..."
+                                                    color="warning"
+                                                    size="small"
+                                                    variant="outlined"
+                                                />
+                                                <Chip label="Recording Pending" size="small" variant="outlined" color="default" />
+                                            </Box>
+                                        ) : (
+                                            <Chip label="Report Ready" color="success" size="small" variant="outlined" sx={{ mb: 2 }} />
+                                        )}
+
+                                        <Box sx={{ display: 'flex', gap: 2, mb: 2, color: 'text.secondary' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <Calendar size={16} />
+                                                <Typography variant="body2">
+                                                    {session.startTime ? new Date(session.startTime).toLocaleDateString() : 'N/A'}
+                                                </Typography>
+                                            </Box>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <Clock size={16} />
+                                                <Typography variant="body2">
+                                                    {session.startTime ? new Date(session.startTime).toLocaleTimeString() : 'N/A'}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+
+                                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                            <Chip
+                                                size="small"
+                                                label={`${session.participants?.length || 0} Participants`}
+                                                variant="outlined"
+                                            />
+                                            <Chip
+                                                size="small"
+                                                label={`${session.transcript?.length || 0} Messages`}
+                                                variant="outlined"
+                                            />
+                                        </Box>
+                                    </CardContent>
+                                    <CardActions sx={{ p: 2, pt: 0 }}>
+                                        <Button
+                                            fullWidth
+                                            variant="contained"
+                                            endIcon={!isProcessing && <ArrowRight size={16} />}
+                                            disabled={isProcessing}
+                                            onClick={() => navigate(`/recordings/${session.id}`)}
+                                        >
+                                            {isProcessing ? 'Processing...' : 'View Summary & Report'}
+                                        </Button>
+                                    </CardActions>
+                                </Card>
+                            </Grid>
+                        );
+                    })
                 )}
             </Grid>
+
+            {/* Delete Confirmation Dialog */}
+            <Dialog open={!!deleteId} onClose={() => setDeleteId(null)}>
+                <DialogTitle>Delete Recording?</DialogTitle>
+                <DialogContent>
+                    <Typography>
+                        Are you sure you want to delete this recording? This action cannot be undone.
+                    </Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setDeleteId(null)}>Cancel</Button>
+                    <Button onClick={handleDelete} color="error" variant="contained">Delete</Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     );
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, Paper, Typography, CircularProgress } from '@mui/material';
 import { Clock, Users } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
