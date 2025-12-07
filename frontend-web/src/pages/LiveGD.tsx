@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Grid, Paper, Typography, Button, IconButton, Snackbar, Alert, Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Chip, LinearProgress, Divider, CircularProgress } from '@mui/material';
-import { Mic, MicOff, Video as VideoIcon, VideoOff, PhoneOff, Users, Copy, MessageSquare, Lock, Clock, UserCheck, Download } from 'lucide-react';
+import { Mic, MicOff, Video as VideoIcon, VideoOff, PhoneOff, Users, Copy, MessageSquare, Lock, Clock, UserCheck, Download, Hash } from 'lucide-react';
+
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { generateDetailedReport } from '../services/ai';
@@ -36,12 +37,22 @@ const LiveGD = () => {
     const session = sessions.find(s => s.id === id) || currentSession;
     const isHost = session?.hostEmail === userEmail;
 
+    const joinAttempted = useRef(false);
+
     useEffect(() => {
         const autoJoin = async () => {
-            if (session && userEmail && id) {
+            if (session && userEmail && id && !joinAttempted.current) {
+                // If Host, we are already joined via createSession
+                if (session.hostEmail === userEmail) {
+                    console.log("User is host, skipping auto-join");
+                    joinAttempted.current = true;
+                    return;
+                }
+
                 const isParticipant = session.participants.some(p => p.email === userEmail);
                 if (!isParticipant) {
                     console.log("Auto-joining session...");
+                    joinAttempted.current = true;
                     await joinSession(id, {
                         name: userEmail.split('@')[0],
                         email: userEmail,
@@ -388,6 +399,13 @@ const LiveGD = () => {
                     stompClient.subscribe(`/topic/session/${id}`, (message) => {
                         const payload = JSON.parse(message.body);
 
+                        // Check for session end signal
+                        if (payload.status === 'COMPLETED') {
+                            alert('The host has ended the session.');
+                            navigate('/recordings');
+                            return;
+                        }
+
                         if (payload.type && payload.sender !== userEmail) {
                             handleSignalMessage(payload, stream);
                         }
@@ -471,6 +489,17 @@ const LiveGD = () => {
                             label={isConclusionPhase ? "Conclusion Phase (2m)" : `${timeRemaining} min remaining`}
                             size="small"
                             color={isConclusionPhase ? 'error' : (timeRemaining < 5 ? 'warning' : 'primary')}
+                        />
+                        <Chip
+                            icon={<Hash size={14} />}
+                            label={`Code: ${session.code}`}
+                            size="small"
+                            variant="outlined"
+                            onClick={() => {
+                                navigator.clipboard.writeText(session.code);
+                                setShowInvite(true); // Reuse existing snackbar logic
+                            }}
+                            sx={{ cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
                         />
                         <Chip
                             icon={<Users size={14} />}

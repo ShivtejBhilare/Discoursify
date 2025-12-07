@@ -17,39 +17,45 @@ import RecordingDetails from './pages/RecordingDetails';
 import Performance from './pages/Performance';
 import './App.css';
 
+import { CssBaseline } from '@mui/material';
+import { ThemeProvider } from './context/ThemeContext';
+
 function App() {
   return (
-    <AuthProvider>
-      <SessionProvider>
-        <Router>
-          <Routes>
-            <Route path="/login" element={<Login />} />
+    <ThemeProvider>
+      <CssBaseline />
+      <AuthProvider>
+        <SessionProvider>
+          <Router>
+            <Routes>
+              <Route path="/login" element={<Login />} />
 
-            <Route element={<ProtectedRoute />}>
-              <Route path="/" element={<Layout />}>
-                <Route index element={<Navigate to="/dashboard" replace />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="join" element={<Sessions />} />
-                <Route path="create-session" element={<CreateSession />} />
-                <Route path="join-code" element={<JoinByCode />} />
-                <Route path="waiting/:id" element={<WaitingRoom />} />
-                <Route path="session/:id" element={<LiveGD />} />
-                <Route path="content" element={<ContentHub />} />
+              <Route element={<ProtectedRoute />}>
+                <Route path="/" element={<Layout />}>
+                  <Route index element={<Navigate to="/dashboard" replace />} />
+                  <Route path="dashboard" element={<Dashboard />} />
+                  <Route path="join" element={<Sessions />} />
+                  <Route path="create-session" element={<CreateSession />} />
+                  <Route path="join-code" element={<JoinByCode />} />
+                  <Route path="waiting/:id" element={<WaitingRoom />} />
+                  <Route path="session/:id" element={<LiveGD />} />
+                  <Route path="content" element={<ContentHub />} />
 
-                {/* Protected Admin Route */}
-                <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
-                  <Route path="admin" element={<AdminPanel />} />
+                  {/* Protected Admin Route */}
+                  <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+                    <Route path="admin" element={<AdminPanel />} />
+                  </Route>
+
+                  <Route path="recordings" element={<Recordings />} />
+                  <Route path="recordings/:id" element={<RecordingDetails />} />
+                  <Route path="performance" element={<Performance />} />
                 </Route>
-
-                <Route path="recordings" element={<Recordings />} />
-                <Route path="recordings/:id" element={<RecordingDetails />} />
-                <Route path="performance" element={<Performance />} />
               </Route>
-            </Route>
-          </Routes>
-        </Router>
-      </SessionProvider>
-    </AuthProvider>
+            </Routes>
+          </Router>
+        </SessionProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

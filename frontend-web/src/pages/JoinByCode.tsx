@@ -92,7 +92,91 @@ const JoinByCode = () => {
                     Back to Sessions
                 </Button>
             </Paper>
+
+            {/* Public Sessions List */}
+            <Box sx={{ mt: 6 }}>
+                <Typography variant="h5" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Hash size={24} /> Public Sessions
+                </Typography>
+                <RenderPublicSessions />
+            </Box>
         </Box>
+    );
+};
+
+const RenderPublicSessions = () => {
+    const { sessions } = useSession();
+    const navigate = useNavigate();
+    // Filter for Public and LIVE/SCHEDULED sessions
+    const publicSessions = sessions.filter(s =>
+        s.type === 'public' &&
+        s.status !== 'COMPLETED'
+    );
+
+    if (publicSessions.length === 0) {
+        return (
+            <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'transparent', border: '1px dashed', borderColor: 'divider' }}>
+                <Typography color="text.secondary">No public sessions available right now.</Typography>
+            </Paper>
+        );
+    }
+
+    return (
+        <React.Fragment>
+            {publicSessions.map(session => (
+                <Paper
+                    key={session.id}
+                    elevation={0}
+                    sx={{
+                        p: 3,
+                        mb: 2,
+                        borderRadius: 3,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        transition: 'transform 0.2s',
+                        '&:hover': { transform: 'translateY(-2px)', borderColor: 'primary.main' }
+                    }}
+                >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Box>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                                <Typography variant="h6" fontWeight="bold">{session.topic}</Typography>
+                                {session.status === 'LIVE' && (
+                                    <span style={{
+                                        backgroundColor: '#fee2e2',
+                                        color: '#ef4444',
+                                        padding: '2px 8px',
+                                        borderRadius: '12px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 'bold',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '4px'
+                                    }}>
+                                        ● LIVE
+                                    </span>
+                                )}
+                            </Box>
+                            <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <span>Host: {session.hostEmail?.split('@')[0] || 'Unknown'}</span>
+                                <span>•</span>
+                                <span>{session.participants?.length || 0} participants</span>
+                            </Typography>
+                        </Box>
+                        <Button
+                            variant="contained"
+                            onClick={() => {
+                                // Assuming current user is participant. If no user, might default or ask name.
+                                // For now, simple join logic or navigate to preview
+                                navigate(`/session/${session.id}`);
+                            }}
+                        >
+                            Join
+                        </Button>
+                    </Box>
+                </Paper>
+            ))}
+        </React.Fragment>
     );
 };
 

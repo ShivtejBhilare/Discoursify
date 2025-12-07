@@ -188,33 +188,33 @@ const AdminPanel = () => {
                     {/* Quick Stats */}
                     <Grid container spacing={3} sx={{ mb: 4 }}>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, bgcolor: 'background.paper' }}>
                                 <Users size={32} color="#3b82f6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#1e3a8a' }}>{systemStats.totalUsers?.toLocaleString() || '0'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: 'text.primary' }}>{systemStats.totalUsers?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Users</Typography>
                                 <Chip label={`${systemStats.activeUsers || 0} active`} size="small" color="success" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%)' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, bgcolor: 'background.paper' }}>
                                 <Activity size={32} color="#10b981" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#064e3b' }}>{systemStats.activeSessions || 0}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: 'text.primary' }}>{systemStats.activeSessions || 0}</Typography>
                                 <Typography variant="body2" color="text.secondary">Active Sessions</Typography>
                                 <Chip label="Live Now" size="small" color="error" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, bgcolor: 'background.paper' }}>
                                 <Database size={32} color="#8b5cf6" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#4c1d95' }}>{systemStats.totalSessions?.toLocaleString() || '0'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: 'text.primary' }}>{systemStats.totalSessions?.toLocaleString() || '0'}</Typography>
                                 <Typography variant="body2" color="text.secondary">Total Sessions</Typography>
                                 <Chip label={`Avg: ${systemStats.avgSessionDuration || '0 min'}`} size="small" sx={{ mt: 1 }} />
                             </Card>
                         </Grid>
                         <Grid item xs={12} sm={6} md={3}>
-                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, background: 'linear-gradient(135deg, #fff7ed 0%, #ffffff 100%)' }}>
+                            <Card elevation={0} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center', p: 3, bgcolor: 'background.paper' }}>
                                 <Zap size={32} color="#f59e0b" />
-                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: '#7c2d12' }}>{systemStats.uptime || '0%'}</Typography>
+                                <Typography variant="h4" fontWeight="bold" sx={{ mt: 2, color: 'text.primary' }}>{systemStats.uptime || '0%'}</Typography>
                                 <Typography variant="body2" color="text.secondary">System Uptime</Typography>
                                 <Chip label="Operational" size="small" color="success" sx={{ mt: 1 }} />
                             </Card>
@@ -249,10 +249,10 @@ const AdminPanel = () => {
                                 </Paper>
                             </Grid>
                             <Grid item xs={12} md={4}>
-                                <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', bgcolor: '#f0fdf4' }}>
+                                <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', bgcolor: 'background.paper' }}>
                                     <CheckCircle size={48} color="#16a34a" />
-                                    <Typography variant="h5" fontWeight="bold" sx={{ mt: 2, color: '#166534' }}>All Systems Operational</Typography>
-                                    <Typography variant="body2" color="#15803d" sx={{ mt: 1 }}>Last check: Just now</Typography>
+                                    <Typography variant="h5" fontWeight="bold" sx={{ mt: 2, color: 'success.main' }}>All Systems Operational</Typography>
+                                    <Typography variant="body2" color="success.main" sx={{ mt: 1 }}>Last check: Just now</Typography>
                                 </Paper>
                             </Grid>
                         </Grid>
@@ -302,7 +302,7 @@ const AdminPanel = () => {
 
                     <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
                         <Table>
-                            <TableHead sx={{ bgcolor: 'grey.50' }}>
+                            <TableHead sx={{ bgcolor: 'action.hover' }}>
                                 <TableRow>
                                     <TableCell>Name</TableCell>
                                     <TableCell>Email</TableCell>
@@ -318,7 +318,7 @@ const AdminPanel = () => {
                                         <TableCell sx={{ fontWeight: 600 }}>{user.name}</TableCell>
                                         <TableCell>{user.email}</TableCell>
                                         <TableCell>{user.joined}</TableCell>
-                                        <TableCell>{user.sessions}</TableCell>
+                                        <TableCell>{user.sessionsCount || 0}</TableCell>
                                         <TableCell>
                                             <Chip
                                                 label={user.status}
@@ -350,7 +350,7 @@ const AdminPanel = () => {
                     <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>Active Sessions Monitor ({activeSessions.length})</Typography>
                     <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
                         <Table>
-                            <TableHead sx={{ bgcolor: 'grey.50' }}>
+                            <TableHead sx={{ bgcolor: 'action.hover' }}>
                                 <TableRow>
                                     <TableCell>Session ID</TableCell>
                                     <TableCell>Topic</TableCell>
@@ -512,21 +512,21 @@ const AdminPanel = () => {
                                 <Zap size={20} className="text-yellow-500" /> Maintenance Actions
                             </Typography>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
                                     <Box>
                                         <Typography fontWeight={600}>Clear System Cache</Typography>
                                         <Typography variant="caption" color="text.secondary">Frees up memory and temporary files</Typography>
                                     </Box>
                                     <Button variant="outlined" color="warning" onClick={() => handleSystemAction('Cache Clear')}>Clear</Button>
                                 </Box>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
                                     <Box>
                                         <Typography fontWeight={600}>Restart WebSocket Service</Typography>
                                         <Typography variant="caption" color="text.secondary">Reconnects all active sessions</Typography>
                                     </Box>
                                     <Button variant="outlined" color="error" onClick={() => handleSystemAction('WS Restart')}>Restart</Button>
                                 </Box>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
                                     <Box>
                                         <Typography fontWeight={600}>Rotate API Keys</Typography>
                                         <Typography variant="caption" color="text.secondary">Regenerates internal service keys</Typography>

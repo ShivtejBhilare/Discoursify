@@ -46,7 +46,7 @@ public class AdminService {
         long totalUsers = userRepository.count();
         long activeUsers = userRepository.countByStatus("active");
         long totalSessions = sessionRepository.count();
-        long activeSessions = sessionRepository.countByStatus("LIVE");
+        long activeSessions = sessionRepository.countByStatusIn(Arrays.asList("LIVE", "SCHEDULED"));
 
         stats.put("totalUsers", totalUsers);
         stats.put("activeUsers", activeUsers);

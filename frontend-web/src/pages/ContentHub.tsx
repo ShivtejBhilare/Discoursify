@@ -18,6 +18,12 @@ const categoryColors: Record<string, string> = {
     'Current Affairs': '#6366f1'
 };
 
+const VOCAB_BANK = [
+    'Mitigate', 'Leverage', 'Paradigm Shift', 'Holistic', 'Sustainable', 'Implication', 'Catalyst', 'Consensus',
+    'Synergy', 'Robust', 'Scalable', 'Nuance', 'Empirical', 'Discourse', 'Pragmatic', 'Viable',
+    'Cognitive', 'Dissonance', 'Efficacy', 'Ubiquitous', 'Nascent', 'Paradox', 'Ambiguity', 'Resilient'
+];
+
 interface Article {
     title: string;
     description: string;
@@ -54,6 +60,8 @@ const ContentHub = () => {
     const [selectedTab, setSelectedTab] = useState(0);
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [dateFilter, setDateFilter] = useState('This Week');
+    const [page, setPage] = useState(1);
+    const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(false);
     const [topicsLoading, setTopicsLoading] = useState(false);
     const [selectedTopic, setSelectedTopic] = useState<GDTopic | null>(null);
@@ -74,6 +82,27 @@ const ContentHub = () => {
     const [wordData, setWordData] = useState<any>(null);
     const [isDictionaryLoading, setIsDictionaryLoading] = useState(false);
 
+    // Power Vocabulary State
+    const [vocabWords, setVocabWords] = useState<string[]>([]);
+
+    useEffect(() => {
+        // Initialize random vocab
+        handleRefreshVocab();
+    }, []);
+
+    const handleRefreshVocab = () => {
+        const shuffled = [...VOCAB_BANK].sort(() => 0.5 - Math.random());
+        setVocabWords(shuffled.slice(0, 8));
+    };
+
+    const handleVocabClick = (word: string) => {
+        setDictionaryQuery(word);
+        // We need to trigger search, but since state update is async, we call search directly with the word
+        // Or set a flag. Better to just reuse the logic or pass the word.
+        // Let's refactor dictionary search to accept an argument.
+        searchDictionary(word);
+    };
+
     const parseMarkdown = (text: string): ReactElement[] => {
         if (!text) return [];
 
@@ -87,21 +116,21 @@ const ContentHub = () => {
                 formattedLine = formattedLine.replace(/^[•\-\*]\s*/, '');
                 elements.push(
                     <Box key={index} sx={{ display: 'flex', gap: 1, mb: 1 }}>
-                        <Typography sx={{ color: '#16a34a', fontWeight: 'bold' }}>•</Typography>
-                        <Typography variant="body2" sx={{ color: '#1a1a1a', lineHeight: 1.8, fontSize: '0.95rem' }}>
+                        <Typography sx={{ color: 'success.main', fontWeight: 'bold' }}>•</Typography>
+                        <Typography variant="body2" sx={{ color: 'text.primary', lineHeight: 1.8, fontSize: '0.95rem' }}>
                             {formattedLine}
                         </Typography>
                     </Box>
                 );
             } else if (formattedLine.trim().match(/^\d+\./)) {
                 elements.push(
-                    <Typography key={index} variant="body2" sx={{ color: '#1a1a1a', lineHeight: 1.8, fontSize: '0.95rem', mb: 1 }}>
+                    <Typography key={index} variant="body2" sx={{ color: 'text.primary', lineHeight: 1.8, fontSize: '0.95rem', mb: 1 }}>
                         {formattedLine}
                     </Typography>
                 );
             } else if (formattedLine.trim()) {
                 elements.push(
-                    <Typography key={index} variant="body2" sx={{ color: '#1a1a1a', lineHeight: 1.8, fontSize: '0.95rem', mb: 1.5 }}>
+                    <Typography key={index} variant="body2" sx={{ color: 'text.primary', lineHeight: 1.8, fontSize: '0.95rem', mb: 1.5 }}>
                         {formattedLine}
                     </Typography>
                 );
@@ -109,6 +138,26 @@ const ContentHub = () => {
         });
 
         return elements;
+    };
+
+
+    const getDateRange = (filter: string) => {
+        const toDate = new Date();
+        let fromDate = new Date();
+
+        if (filter === 'Today') {
+            // fromDate is same as toDate
+        } else if (filter === 'This Week') {
+            fromDate.setDate(toDate.getDate() - 7);
+        } else if (filter === 'This Month') {
+            fromDate.setMonth(toDate.getMonth() - 1);
+        }
+
+        // Use local YYYY-MM-DD format to match user's perspective, not UTC
+        const to = toDate.toLocaleDateString('en-CA');
+        const from = fromDate.toLocaleDateString('en-CA');
+
+        return { from, to };
     };
 
     const detectCategory = (article: Article): string => {
@@ -123,45 +172,97 @@ const ContentHub = () => {
 
     const detectGDRelevance = (article: Article): string => {
         const text = `${article.title} ${article.description}`.toLowerCase();
-        if (text.includes('debate') || text.includes('controversy') || text.includes('impact')) return 'High';
+        const keywords = ['debate', 'controversy', 'impact', 'policy', 'reform', 'crisis', 'framework', 'analysis', 'future', 'challenge', 'solution', 'global', 'economy', 'ai', 'climate'];
+        if (keywords.some(k => text.includes(k))) return 'High';
         return 'Medium';
     };
 
-    const searchNews = async (searchQuery = query, category = selectedCategory) => {
+    const searchNews = async (searchQuery = query, category = selectedCategory, pageNum = 1) => {
         setLoading(true);
         setError(null);
+        console.log(`Searching news: query='${searchQuery}', category='${category}', page=${pageNum}, dateFilter='${dateFilter}'`);
+
         try {
+            const { from, to } = getDateRange(dateFilter);
             const API_URL = import.meta.env.VITE_API_URL || '/api';
-            let url = `${API_URL}/content/news?query=${searchQuery}`;
-            // If no specific query, use headlines endpoint for better relevance
-            if (!searchQuery.trim()) {
-                url = `${API_URL}/content/headlines?category=${category}`;
+
+            // Build the URL based on strategy
+            // Strategy: ALWAYS use 'everything' endpoint to support strict date filtering and deep pagination.
+            let q = searchQuery.trim();
+            if (!q) {
+                // If All, use broad terms. If specific category, use that category name.
+                q = category === 'All' ? 'news' : category;
             }
 
+            // Determine Sort Strategy based on Filter
+            // If "Today", user wants latest news -> 'publishedAt'
+            // If "This Week" or "Month", user wants important news -> 'relevancy'
+            const backendSortBy = dateFilter === 'Today' ? 'publishedAt' : 'relevancy';
+
+            // Using the 'news' endpoint (which maps to Everything API)
+            let url = `${API_URL}/content/news?query=${encodeURIComponent(q)}&page=${pageNum}`;
+
+            // Apply date filter and sort strategy
+            url += `&from=${from}&to=${to}&sortBy=${backendSortBy}`;
+
+            console.log('Fetching URL:', url);
             const response = await axios.get(url);
 
             if (response.data.articles) {
-                const enrichedArticles = response.data.articles.map((article: Article) => ({
+                console.log(`Received ${response.data.articles.length} articles`);
+                const newArticles = response.data.articles.map((article: Article) => ({
                     ...article,
                     keyPoints: undefined,
                     isAnalyzing: false,
                     category: detectCategory(article),
                     gdRelevance: detectGDRelevance(article)
-                })).sort((a: ArticleWithInsights, b: ArticleWithInsights) => {
-                    if (a.gdRelevance === 'High' && b.gdRelevance !== 'High') return -1;
-                    if (a.gdRelevance !== 'High' && b.gdRelevance === 'High') return 1;
-                    return 0;
+                }));
+
+                setArticles(prev => {
+                    const baseArticles = pageNum === 1 ? [] : prev;
+
+                    // Filter duplicates based on URL
+                    const existingUrls = new Set(baseArticles.map(a => a.url));
+                    const uniqueNewArticles = newArticles.filter((a: Article) => !existingUrls.has(a.url));
+
+                    console.log(`Unique new articles: ${uniqueNewArticles.length}`);
+
+                    const allArticles = [...baseArticles, ...uniqueNewArticles];
+
+                    // Sort by relevance
+                    return allArticles.sort((a: ArticleWithInsights, b: ArticleWithInsights) => {
+                        // If strictly filtering by Today, prioritize Latest Date over AI Relevance
+                        if (dateFilter === 'Today') {
+                            return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+                        }
+
+                        // Otherwise, prioritize High Relevance topics first
+                        if (a.gdRelevance === 'High' && b.gdRelevance !== 'High') return -1;
+                        if (a.gdRelevance !== 'High' && b.gdRelevance === 'High') return 1;
+                        // Secondary sort by date
+                        return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+                    });
                 });
-                setArticles(enrichedArticles);
+
+                setHasMore(response.data.articles.length > 0);
             } else {
-                setArticles([]);
+                if (pageNum === 1) setArticles([]);
+                setHasMore(false);
             }
+
         } catch (error: any) {
             console.error('Error fetching news:', error);
             setError(error.message || 'Failed to fetch news');
         } finally {
             setLoading(false);
         }
+    };
+
+
+    const handleLoadMore = () => {
+        const nextPage = page + 1;
+        setPage(nextPage);
+        searchNews(query, selectedCategory, nextPage);
     };
 
     const searchTopic = async (tQuery: string) => {
@@ -314,14 +415,22 @@ const ContentHub = () => {
         }
     };
 
-    const handleDictionarySearch = async () => {
-        if (!dictionaryQuery.trim()) return;
+    const handleDictionarySearch = () => {
+        searchDictionary(dictionaryQuery);
+    };
+
+    const searchDictionary = async (query: string) => {
+        if (!query.trim()) return;
         setIsDictionaryLoading(true);
         setWordData(null);
+        // Also update state if called directly
+        setDictionaryQuery(query);
+
         try {
-            const data = await getWordDefinition(dictionaryQuery);
+            const data = await getWordDefinition(query);
             if (data) {
                 setWordData(data);
+                // Scroll to dictionary section if needed, or just let user see it
             }
         } catch (error: any) {
             console.error("Dictionary error", error);
@@ -333,7 +442,8 @@ const ContentHub = () => {
 
     useEffect(() => {
         if (selectedTab === 0) {
-            searchNews(query, selectedCategory);
+            setPage(1);
+            searchNews(query, selectedCategory, 1);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedCategory, dateFilter]);
@@ -341,7 +451,7 @@ const ContentHub = () => {
     return (
         <Box sx={{ px: { xs: 2, md: 0 } }}>
             <Box sx={{ mb: { xs: 3, md: 4 } }}>
-                <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1.75rem', md: '2.125rem' } }}>
+                <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: 'text.primary', fontSize: { xs: '1.75rem', md: '2.125rem' } }}>
                     Knowledge Hub 📚
                 </Typography>
                 <Typography color="text.secondary" sx={{ fontSize: { xs: '0.9rem', md: '1rem' } }}>
@@ -374,8 +484,8 @@ const ContentHub = () => {
                             borderRadius: 4,
                             border: '1px solid',
                             borderColor: 'divider',
-                            background: 'rgba(255, 255, 255, 0.8)',
-                            backdropFilter: 'blur(12px)',
+                            bgcolor: 'background.paper',
+                            // backdropFilter: 'blur(12px)',
                             boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03)'
                         }}
                     >
@@ -599,16 +709,41 @@ const ContentHub = () => {
                                     </Grid>
                                 ))}
                             </Grid>
+
+                            {hasMore && articles.length > 0 && !loading && (
+                                <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
+                                    <Button
+                                        variant="outlined"
+                                        onClick={handleLoadMore}
+                                        sx={{
+                                            borderRadius: 2,
+                                            px: 4,
+                                            py: 1,
+                                            borderWidth: 2,
+                                            '&:hover': { borderWidth: 2 }
+                                        }}
+                                    >
+                                        Load More News
+                                    </Button>
+                                </Box>
+                            )}
+
+                            {loading && page > 1 && (
+                                <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
+                                    <CircularProgress />
+                                </Box>
+                            )}
                         </>
                     )}
                 </>
-            )}
+            )
+            }
 
             {
                 selectedTab === 1 && (
                     <>
                         <Box sx={{ mb: { xs: 2, md: 3 }, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                 {isMobile ? "AI-Generated Topics" : "AI-Generated GD Topics Based on Current Affairs"}
                             </Typography>
                             <Button
@@ -637,7 +772,7 @@ const ContentHub = () => {
                                                 <Sparkles size={24} />
                                             </Box>
                                             <Box sx={{ flex: 1 }}>
-                                                <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a', fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                                                <Typography variant="h6" fontWeight="bold" gutterBottom sx={{ color: 'text.primary', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                                     {topic.topic}
                                                 </Typography>
                                                 <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.85rem', md: '0.9rem' } }}>
@@ -677,13 +812,13 @@ const ContentHub = () => {
                                 border: '1px solid',
                                 borderColor: 'divider',
                                 textAlign: 'center',
-                                background: 'rgba(255, 255, 255, 0.8)',
-                                backdropFilter: 'blur(12px)',
+                                bgcolor: 'background.paper',
+                                // backdropFilter: 'blur(12px)',
                                 boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
                             }}
                         >
                             <TrendingUp size={48} className="text-gray-300" style={{ marginBottom: 16 }} />
-                            <Typography variant="h6" sx={{ mb: 1, color: '#1a1a1a', fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 700 }}>
+                            <Typography variant="h6" sx={{ mb: 1, color: 'text.primary', fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 700 }}>
                                 Explore Any Topic
                             </Typography>
                             <Typography color="text.secondary" sx={{ mb: 3, fontSize: { xs: '0.85rem', md: '0.95rem' } }}>
@@ -815,12 +950,12 @@ const ContentHub = () => {
                 selectedTab === 3 && (
                     <Box className="animate-fade-in">
                         <Box sx={{ mb: 4, textAlign: 'center' }}>
-                            <Typography variant="h5" fontWeight="bold" sx={{ mb: 1, color: '#1a1a1a' }}>GD Preparation Toolkit</Typography>
+                            <Typography variant="h5" fontWeight="bold" sx={{ mb: 1, color: 'text.primary' }}>GD Preparation Toolkit</Typography>
                             <Typography color="text.secondary">Essential tools and phrases to master your group discussion skills</Typography>
                         </Box>
 
                         {/* AI Smart Dictionary */}
-                        <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, mb: 4, borderRadius: 4, border: '1px solid', borderColor: 'primary.light', bgcolor: '#f0f9ff' }}>
+                        <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, mb: 4, borderRadius: 4, border: '1px solid', borderColor: 'primary.light', bgcolor: 'background.paper' }}>
                             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 4, alignItems: 'flex-start' }}>
                                 <Box sx={{ flex: 1, width: '100%' }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
@@ -842,7 +977,7 @@ const ContentHub = () => {
                                                 onKeyPress={(e) => e.key === 'Enter' && handleDictionarySearch()}
                                                 variant="outlined"
                                                 error={!!dictionaryError}
-                                                sx={{ bgcolor: 'white', borderRadius: 2, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
+                                                sx={{ bgcolor: 'background.paper', borderRadius: 2, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                                             />
                                             <Button
                                                 variant="contained"
@@ -862,11 +997,11 @@ const ContentHub = () => {
                                 </Box>
 
                                 {wordData && (
-                                    <Box sx={{ flex: 1, width: '100%', bgcolor: 'white', p: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+                                    <Box sx={{ flex: 1, width: '100%', bgcolor: 'background.paper', p: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
                                         <Typography variant="h5" fontWeight="bold" sx={{ color: 'primary.main', mb: 1, textTransform: 'capitalize' }}>
                                             {dictionaryQuery}
                                         </Typography>
-                                        <Typography variant="body1" sx={{ mb: 2, color: '#1a1a1a' }}>
+                                        <Typography variant="body1" sx={{ mb: 2, color: 'text.primary' }}>
                                             {wordData.definition}
                                         </Typography>
 
@@ -882,7 +1017,7 @@ const ContentHub = () => {
                                             {wordData.examples?.map((ex: string, i: number) => (
                                                 <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
                                                     <Box sx={{ mt: 0.8, width: 4, height: 4, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
-                                                    <Typography variant="body2" sx={{ fontSize: '0.9rem', color: '#334155', fontStyle: 'italic' }}>"{ex}"</Typography>
+                                                    <Typography variant="body2" sx={{ fontSize: '0.9rem', color: 'text.secondary', fontStyle: 'italic' }}>"{ex}"</Typography>
                                                 </Box>
                                             ))}
                                         </Box>
@@ -894,10 +1029,10 @@ const ContentHub = () => {
                         <Grid container spacing={4}>
                             {/* Phrase Bank */}
                             <Grid item xs={12} md={6}>
-                                <Paper elevation={0} sx={{ p: 3, minHeight: '100%', borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+                                <Paper elevation={0} sx={{ p: 3, minHeight: '100%', borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                                            <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
+                                            <Box sx={{ p: 1, bgcolor: 'primary.main', borderRadius: 2, color: 'white' }}>
                                                 <Quote size={24} />
                                             </Box>
                                             <Typography variant="h6" fontWeight="bold">Phrase Bank</Typography>
@@ -977,7 +1112,7 @@ const ContentHub = () => {
                                                                 key={i}
                                                                 sx={{
                                                                     p: 2,
-                                                                    bgcolor: 'grey.50',
+                                                                    bgcolor: 'action.hover',
                                                                     borderRadius: 2,
                                                                     border: '1px solid',
                                                                     borderColor: 'grey.100',
@@ -985,7 +1120,7 @@ const ContentHub = () => {
                                                                     position: 'relative',
                                                                     transition: 'all 0.2s',
                                                                     '&:hover': {
-                                                                        bgcolor: 'white',
+                                                                        bgcolor: 'background.paper',
                                                                         borderColor: 'primary.light',
                                                                         '& .copy-btn': { opacity: 1 }
                                                                     }
@@ -1034,18 +1169,44 @@ const ContentHub = () => {
                             <Grid item xs={12} md={6}>
                                 <Grid container spacing={3}>
                                     {/* Power Vocabulary */}
+                                    {/* Power Vocabulary */}
                                     <Grid item xs={12}>
-                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-                                                <Box sx={{ p: 1, bgcolor: 'warning.light', borderRadius: 2, color: 'warning.main' }}>
-                                                    <Zap size={24} />
+                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                                    <Box sx={{ p: 1, bgcolor: 'warning.main', borderRadius: 2, color: 'white' }}>
+                                                        <Zap size={24} />
+                                                    </Box>
+                                                    <Typography variant="h6" fontWeight="bold">Power Vocabulary</Typography>
                                                 </Box>
-                                                <Typography variant="h6" fontWeight="bold">Power Vocabulary</Typography>
+                                                <IconButton size="small" onClick={handleRefreshVocab} sx={{ bgcolor: 'action.hover' }}>
+                                                    <RefreshCw size={16} />
+                                                </IconButton>
                                             </Box>
                                             <Grid container spacing={1.5}>
-                                                {['Mitigate', 'Leverage', 'Paradigm Shift', 'Holistic', 'Sustainable', 'Implication', 'Catalyst', 'Consensus'].map((word, i) => (
+                                                {vocabWords.map((word, i) => (
                                                     <Grid item xs={6} sm={4} key={i}>
-                                                        <Box sx={{ p: 1.5, textAlign: 'center', bgcolor: 'warning.light', color: '#1a1a1a', borderRadius: 2, fontWeight: 600, fontSize: '0.9rem', opacity: 0.9 }}>
+                                                        <Box
+                                                            onClick={() => handleVocabClick(word)}
+                                                            sx={{
+                                                                p: 1.5,
+                                                                textAlign: 'center',
+                                                                bgcolor: 'warning.light',
+                                                                color: '#0f172a', // Dark slate/black for high contrast 
+                                                                borderRadius: 2,
+                                                                fontWeight: 700,
+                                                                fontSize: '0.95rem',
+                                                                cursor: 'pointer',
+                                                                transition: 'all 0.2s',
+                                                                boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
+                                                                '&:hover': {
+                                                                    bgcolor: 'warning.main',
+                                                                    color: '#fff',
+                                                                    transform: 'translateY(-2px)',
+                                                                    boxShadow: '0 4px 8px rgba(0,0,0,0.1)'
+                                                                }
+                                                            }}
+                                                        >
                                                             {word}
                                                         </Box>
                                                     </Grid>
@@ -1056,9 +1217,9 @@ const ContentHub = () => {
 
                                     {/* Do's and Don'ts */}
                                     <Grid item xs={12}>
-                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#fff' }}>
+                                        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-                                                <Box sx={{ p: 1, bgcolor: 'success.light', borderRadius: 2, color: 'success.main' }}>
+                                                <Box sx={{ p: 1, bgcolor: 'success.main', borderRadius: 2, color: 'white' }}>
                                                     <Shield size={24} />
                                                 </Box>
                                                 <Typography variant="h6" fontWeight="bold">Do's & Don'ts</Typography>
@@ -1094,7 +1255,7 @@ const ContentHub = () => {
                                 </Grid>
                             </Grid>
                         </Grid>
-                    </Box >
+                    </Box>
                 )
             }
 
@@ -1112,7 +1273,7 @@ const ContentHub = () => {
                             <Lightbulb size={24} color="#16a34a" />
                         </Box>
                         <Box sx={{ flex: 1 }}>
-                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                 AI Analysis: Key Points
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
@@ -1126,7 +1287,7 @@ const ContentHub = () => {
                     {selectedArticle?.isAnalyzing ? (
                         <Box sx={{ textAlign: 'center', py: 6 }}>
                             <CircularProgress size={48} />
-                            <Typography sx={{ mt: 3, color: '#1a1a1a', fontSize: '1rem', fontWeight: 500 }}>
+                            <Typography sx={{ mt: 3, color: 'text.primary', fontSize: '1rem', fontWeight: 500 }}>
                                 Analyzing article with AI...
                             </Typography>
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -1136,24 +1297,24 @@ const ContentHub = () => {
                     ) : (
                         <>
                             <Box sx={{ mb: 3 }}>
-                                <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a' }}>
+                                <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ color: 'text.primary' }}>
                                     Article Title
                                 </Typography>
-                                <Typography variant="body2" sx={{ color: '#1a1a1a', lineHeight: 1.6 }}>
+                                <Typography variant="body2" sx={{ color: 'text.primary', lineHeight: 1.6 }}>
                                     {selectedArticle?.title}
                                 </Typography>
                             </Box>
 
                             <Box>
-                                <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ color: '#1a1a1a' }}>
+                                <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ color: 'text.primary' }}>
                                     Key Discussion Points
                                 </Typography>
-                                <Paper elevation={0} sx={{ p: 3, bgcolor: '#f0fdf4', borderRadius: 3, border: '2px solid #86efac' }}>
+                                <Paper elevation={0} sx={{ p: 3, bgcolor: 'background.default', borderRadius: 3, border: '2px solid #86efac' }}>
                                     {selectedArticle?.keyPoints && parseMarkdown(selectedArticle.keyPoints)}
                                 </Paper>
                             </Box>
 
-                            <Box sx={{ mt: 3, p: 2, bgcolor: '#eff6ff', borderRadius: 2, border: '1px solid #bfdbfe' }}>
+                            <Box sx={{ mt: 3, p: 2, bgcolor: 'background.default', borderRadius: 2, border: '1px solid #bfdbfe' }}>
                                 <Typography variant="caption" sx={{ color: '#1e40af', fontSize: '0.85rem', lineHeight: 1.6 }}>
                                     💡 <strong>Tip:</strong> Use these points to prepare for group discussions. Consider different perspectives and real-world examples.
                                 </Typography>
@@ -1196,7 +1357,7 @@ const ContentHub = () => {
                                 <Sparkles size={24} color="#3b82f6" />
                             </Box>
                             <Box>
-                                <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
+                                <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary', lineHeight: 1.2, fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                     {selectedTopic?.topic}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.85rem' }}>
@@ -1211,7 +1372,7 @@ const ContentHub = () => {
                     {selectedTopic?.isLoading ? (
                         <Box sx={{ textAlign: 'center', py: 6 }}>
                             <CircularProgress size={48} />
-                            <Typography sx={{ mt: 3, color: '#1a1a1a', fontSize: '1rem', fontWeight: 500 }}>
+                            <Typography sx={{ mt: 3, color: 'text.primary', fontSize: '1rem', fontWeight: 500 }}>
                                 Analyzing topic with AI...
                             </Typography>
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -1220,10 +1381,10 @@ const ContentHub = () => {
                         </Box>
                     ) : (
                         <Box>
-                            <Box sx={{ mb: 3, p: 2.5, bgcolor: '#f8fafc', borderRadius: 3, border: '1px solid #e2e8f0' }}>
+                            <Box sx={{ mb: 3, p: 2.5, bgcolor: 'background.paper', borderRadius: 3, border: '1px solid #e2e8f0' }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                                     <BookOpen size={18} color="#64748b" />
-                                    <Typography variant="subtitle2" fontWeight="bold" sx={{ color: '#1a1a1a', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                    <Typography variant="subtitle2" fontWeight="bold" sx={{ color: 'text.primary', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                                         Context
                                     </Typography>
                                 </Box>
@@ -1235,11 +1396,11 @@ const ContentHub = () => {
                             <Box sx={{ mb: 3 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                                     <Box sx={{ width: 4, height: 24, bgcolor: 'primary.main', borderRadius: 1 }} />
-                                    <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a' }}>
+                                    <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary' }}>
                                         Understanding the Topic
                                     </Typography>
                                 </Box>
-                                <Paper elevation={0} sx={{ p: 3, bgcolor: '#fafafa', borderRadius: 3, border: '1px solid #e0e0e0' }}>
+                                <Paper elevation={0} sx={{ p: 3, bgcolor: 'background.paper', borderRadius: 3, border: '1px solid #e0e0e0' }}>
                                     {selectedTopic?.explanation && parseMarkdown(selectedTopic.explanation)}
                                 </Paper>
                             </Box>
@@ -1247,11 +1408,11 @@ const ContentHub = () => {
                             <Box>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                                     <Box sx={{ width: 4, height: 24, bgcolor: 'success.main', borderRadius: 1 }} />
-                                    <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a' }}>
+                                    <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary' }}>
                                         Key Discussion Points
                                     </Typography>
                                 </Box>
-                                <Paper elevation={0} sx={{ p: 3, bgcolor: '#f0fdf4', borderRadius: 3, border: '2px solid #86efac', boxShadow: '0 2px 8px rgba(134, 239, 172, 0.1)' }}>
+                                <Paper elevation={0} sx={{ p: 3, bgcolor: 'background.default', borderRadius: 3, border: '2px solid #86efac', boxShadow: '0 2px 8px rgba(134, 239, 172, 0.1)' }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                                         <Lightbulb size={18} color="#16a34a" />
                                         <Typography variant="caption" fontWeight="bold" sx={{ color: '#16a34a', textTransform: 'uppercase', letterSpacing: 0.5 }}>
@@ -1262,7 +1423,7 @@ const ContentHub = () => {
                                 </Paper>
                             </Box>
 
-                            <Box sx={{ mt: 3, p: 2, bgcolor: '#eff6ff', borderRadius: 2, border: '1px solid #bfdbfe' }}>
+                            <Box sx={{ mt: 3, p: 2, bgcolor: 'background.default', borderRadius: 2, border: '1px solid #bfdbfe' }}>
                                 <Typography variant="caption" sx={{ color: '#1e40af', fontSize: '0.85rem', lineHeight: 1.6 }}>
                                     💡 <strong>Tip:</strong> Use these points as a foundation for your discussion. Consider multiple perspectives and real-world examples to strengthen your arguments.
                                 </Typography>
@@ -1303,7 +1464,7 @@ const ContentHub = () => {
                             <MessageSquare size={24} color="#9333ea" />
                         </Box>
                         <Box>
-                            <Typography variant="h6" fontWeight="bold" sx={{ color: '#1a1a1a' }}>
+                            <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary' }}>
                                 Debate Practice
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
@@ -1321,7 +1482,7 @@ const ContentHub = () => {
                         </Box>
                     ) : (
                         <>
-                            <Box sx={{ mb: 4, p: 3, bgcolor: '#f3e8ff', borderRadius: 3, border: '1px solid #d8b4fe' }}>
+                            <Box sx={{ mb: 4, p: 3, bgcolor: 'background.paper', borderRadius: 3, border: '1px solid #d8b4fe' }}>
                                 <Typography variant="subtitle2" color="secondary.main" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 1, fontWeight: 700 }}>
                                     The Motion
                                 </Typography>
@@ -1380,7 +1541,7 @@ const ContentHub = () => {
                                         </Box>
                                     </Box>
 
-                                    <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: '#fafafa', border: '1px solid #e0e0e0', borderRadius: 2 }}>
+                                    <Paper elevation={0} sx={{ p: 2, mb: 2, bgcolor: 'action.hover', border: '1px solid #e0e0e0', borderRadius: 2 }}>
                                         <Box sx={{ display: 'flex', gap: 1.5 }}>
                                             <CheckCircle size={20} color="#16a34a" style={{ marginTop: 2 }} />
                                             <Box>
@@ -1390,7 +1551,7 @@ const ContentHub = () => {
                                         </Box>
                                     </Paper>
 
-                                    <Paper elevation={0} sx={{ p: 2, bgcolor: '#fff7ed', border: '1px solid #ffedd5', borderRadius: 2 }}>
+                                    <Paper elevation={0} sx={{ p: 2, bgcolor: 'background.paper', border: '1px solid #ffedd5', borderRadius: 2 }}>
                                         <Box sx={{ display: 'flex', gap: 1.5 }}>
                                             <AlertCircle size={20} color="#ea580c" style={{ marginTop: 2 }} />
                                             <Box>
@@ -1472,7 +1633,7 @@ const ContentHub = () => {
                             <Typography variant="subtitle2" color="primary.main" fontWeight="bold" sx={{ mb: 1, fontSize: '0.75rem', textTransform: 'uppercase' }}>
                                 Generated Options
                             </Typography>
-                            <Typography variant="body1" sx={{ color: '#1e293b', whiteSpace: 'pre-line' }}>
+                            <Typography variant="body1" sx={{ color: 'text.primary', whiteSpace: 'pre-line' }}>
                                 {generatedPhrase}
                             </Typography>
                             <IconButton

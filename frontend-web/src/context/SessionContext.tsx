@@ -45,7 +45,7 @@ interface SessionContextType {
     startSession: (sessionId: string) => Promise<void>;
     endSession: (sessionId: string, transcript?: string[]) => Promise<void>;
     saveReport: (sessionId: string, report: any) => Promise<void>;
-    admitFromWaiting: (sessionId: string, participantId: string) => void;
+    admitFromWaiting: (sessionId: string, participantId: string) => Promise<void>;
     addToTranscript: (sessionId: string, text: string) => void;
     setCurrentSession: (session: Session | null) => void;
     loading: boolean;
@@ -84,9 +84,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     }, []);
 
     const createSession = async (sessionData: Omit<Session, 'id' | 'code' | 'participants' | 'waitingList' | 'transcript' | 'startTime' | 'isLocked' | 'status'>, host?: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => {
-        const newSession: Session = {
+        const sessionPayload = {
             ...sessionData,
-            id: `session-${Date.now()}`,
             code: generateCode(),
             participants: [],
             waitingList: [],
@@ -97,7 +96,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         };
 
         try {
-            const response = await axios.post(`${API_URL}/sessions`, newSession);
+            const response = await axios.post(`${API_URL}/sessions`, sessionPayload);
             const createdSession = response.data;
             setSessions(prev => [...prev, createdSession]);
 
@@ -108,15 +107,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
             return createdSession.id;
         } catch (error) {
             console.error('Error creating session:', error);
-            // Fallback for demo if backend fails
-            setSessions(prev => [...prev, newSession]);
-            if (host) {
-                // Manually add host for demo
-                const hostParticipant = { ...host, id: `participant-${Date.now()}`, joinedAt: new Date(), speakingTime: 0 };
-                newSession.participants.push(hostParticipant);
-                setCurrentSession(newSession);
-            }
-            return newSession.id;
+            throw error;
         }
     };
 
@@ -174,11 +165,19 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const joinByCode = async (code: string, participantData: Omit<Participant, 'id' | 'joinedAt' | 'speakingTime'>) => {
-        const session = sessions.find(s => s.code === code);
-        if (!session || session.status === 'COMPLETED') return null;
+        try {
+            // First lookup session by code via API (robust check)
+            const response = await axios.get(`${API_URL}/sessions/code/${code}`);
+            const session = response.data;
 
-        const success = await joinSession(session.id, participantData);
-        return success ? session.id : null;
+            if (!session || session.status === 'COMPLETED') return null;
+
+            const success = await joinSession(session.id, participantData);
+            return success ? session.id : null;
+        } catch (error) {
+            console.error("Error finding session by code:", error);
+            return null;
+        }
     };
 
     const lockSession = (sessionId: string) => {
@@ -215,20 +214,21 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const admitFromWaiting = (sessionId: string, participantId: string) => {
-        setSessions(prev => prev.map(s => {
-            if (s.id === sessionId) {
-                const participant = s.waitingList.find(p => p.id === participantId);
-                if (participant) {
-                    return {
-                        ...s,
-                        participants: [...s.participants, participant],
-                        waitingList: s.waitingList.filter(p => p.id !== participantId),
-                    };
-                }
+    const admitFromWaiting = async (sessionId: string, participantId: string) => {
+        try {
+            const response = await axios.post(`${API_URL}/sessions/${sessionId}/admit/${participantId}`);
+            const updatedSession = response.data;
+            setSessions(prev => prev.map(s =>
+                s.id === sessionId ? updatedSession : s
+            ));
+
+            // Also update current session if it matches
+            if (currentSession?.id === sessionId) {
+                setCurrentSession(updatedSession);
             }
-            return s;
-        }));
+        } catch (error) {
+            console.error('Error admitting participant:', error);
+        }
     };
 
     const addToTranscript = (sessionId: string, text: string) => {

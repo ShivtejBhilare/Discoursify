@@ -53,6 +53,15 @@ public class SessionController {
         return ResponseEntity.notFound().build();
     }
 
+    @GetMapping("/code/{code}")
+    public ResponseEntity<Session> getSessionByCode(@PathVariable String code) {
+        Session session = sessionService.getSessionByCode(code);
+        if (session != null) {
+            return ResponseEntity.ok(session);
+        }
+        return ResponseEntity.notFound().build();
+    }
+
     @PostMapping("/{id}/start")
     public ResponseEntity<Session> startSession(@PathVariable UUID id) {
         Session session = sessionService.startSession(id);
@@ -67,6 +76,8 @@ public class SessionController {
         List<String> transcript = (List<String>) payload.get("transcript");
         Session session = sessionService.endSession(id, transcript);
         if (session != null) {
+            // Broadcast session update to notify participants
+            messagingTemplate.convertAndSend("/topic/session/" + id, session);
             return ResponseEntity.ok(session);
         }
         return ResponseEntity.notFound().build();
@@ -84,6 +95,17 @@ public class SessionController {
     public ResponseEntity<Session> joinSession(@PathVariable UUID id,
             @RequestBody com.cdac.gd.model.Participant participant) {
         Session session = sessionService.joinSession(id, participant);
+        if (session != null) {
+            // Broadcast session update
+            messagingTemplate.convertAndSend("/topic/sessions", session);
+            return ResponseEntity.ok(session);
+        }
+        return ResponseEntity.notFound().build();
+    }
+
+    @PostMapping("/{id}/admit/{participantId}")
+    public ResponseEntity<Session> admitParticipant(@PathVariable UUID id, @PathVariable String participantId) {
+        Session session = sessionService.admitParticipant(id, participantId);
         if (session != null) {
             // Broadcast session update
             messagingTemplate.convertAndSend("/topic/sessions", session);

@@ -16,13 +16,19 @@ public class ContentController {
     private ContentService contentService;
 
     @GetMapping("/news")
-    public ResponseEntity<Map<String, Object>> getNews(@RequestParam String query) {
-        return ResponseEntity.ok(contentService.getNews(query));
+    public ResponseEntity<Map<String, Object>> getNews(
+            @RequestParam String query,
+            @RequestParam(required = false, defaultValue = "1") int page,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false, defaultValue = "publishedAt") String sortBy) {
+        return ResponseEntity.ok(contentService.getNews(query, page, from, to, sortBy));
     }
 
     @GetMapping("/headlines")
     public ResponseEntity<Map<String, Object>> getTopHeadlines(
-            @RequestParam(required = false, defaultValue = "All") String category) {
-        return ResponseEntity.ok(contentService.getTopHeadlines(category));
+            @RequestParam(required = false, defaultValue = "All") String category,
+            @RequestParam(required = false, defaultValue = "1") int page) {
+        return ResponseEntity.ok(contentService.getTopHeadlines(category, page));
     }
 }

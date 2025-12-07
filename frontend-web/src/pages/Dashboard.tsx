@@ -7,16 +7,19 @@ import { useAuth } from '../context/AuthContext';
 import { useSession } from '../context/SessionContext';
 import axios from 'axios';
 
-const StatCard = ({ title, value, subtext, icon, color }: any) => (
-    <Paper elevation={0} sx={{ p: 3, borderRadius: 4, height: '100%', border: '1px solid', borderColor: 'divider' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-            <Typography color="text.secondary" variant="body2" fontWeight={600}>{title}</Typography>
-            <Box sx={{ color: color }}>{icon}</Box>
-        </Box>
-        <Typography variant="h4" fontWeight="bold" sx={{ mb: 1 }}>{value}</Typography>
-        {subtext && <Chip label={subtext} size="small" sx={{ bgcolor: `${color}15`, color: color, fontWeight: 600, borderRadius: 1 }} />}
-    </Paper>
-);
+const StatCard = ({ title, value, subtext, icon, color }: any) => {
+    // Map descriptive color names to theme palette if possible, or use as is but handle transparency carefully
+    return (
+        <Paper elevation={0} sx={{ p: 3, borderRadius: 4, height: '100%', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+                <Typography color="text.secondary" variant="body2" fontWeight={600}>{title}</Typography>
+                <Box sx={{ color: color }}>{icon}</Box>
+            </Box>
+            <Typography variant="h4" fontWeight="bold" sx={{ mb: 1, color: 'text.primary' }}>{value}</Typography>
+            {subtext && <Chip label={subtext} size="small" sx={{ bgcolor: `${color}25`, color: color, fontWeight: 600, borderRadius: 1 }} />}
+        </Paper>
+    )
+};
 
 const ActionCard = ({ title, desc, icon, color, onClick }: any) => (
     <Paper
@@ -27,18 +30,19 @@ const ActionCard = ({ title, desc, icon, color, onClick }: any) => (
             borderRadius: 4,
             border: '1px solid',
             borderColor: 'divider',
+            bgcolor: 'background.paper',
             cursor: 'pointer',
             transition: 'all 0.2s',
             '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 12px 24px rgba(0,0,0,0.05)', borderColor: color }
         }}
     >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-            <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: `${color}15`, color: color }}>
+            <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: `${color}25`, color: color }}>
                 {icon}
             </Box>
-            <ArrowRight size={20} color="#ccc" />
+            <ArrowRight size={20} color="gray" />
         </Box>
-        <Typography variant="h6" fontWeight="bold" gutterBottom>{title}</Typography>
+        <Typography variant="h6" fontWeight="bold" gutterBottom color="text.primary">{title}</Typography>
         <Typography variant="body2" color="text.secondary">{desc}</Typography>
     </Paper>
 );
@@ -266,7 +270,12 @@ const Dashboard = () => {
                                         <Typography variant="h6" fontWeight="bold" color="primary">{session.score}%</Typography>
                                         <Typography variant="caption" color="text.secondary">Score</Typography>
                                     </Box>
-                                    <Chip label={session.status} color={session.color as any} size="small" variant="outlined" />
+                                    <Chip
+                                        label={session.status}
+                                        color={session.color as any}
+                                        size="small"
+                                        sx={{ borderRadius: 1 }}
+                                    />
                                 </Box>
                             </Paper>
                         )) : (

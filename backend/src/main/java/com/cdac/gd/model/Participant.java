@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Embeddable
 public class Participant {
+    private String id;
     private String name;
     private String email;
     private boolean isHost;

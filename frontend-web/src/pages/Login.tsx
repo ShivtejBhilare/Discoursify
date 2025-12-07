@@ -83,11 +83,14 @@ const Login = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            bgcolor: 'background.default',
+            background: (theme) => theme.palette.mode === 'dark'
+                ? 'radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%)'
+                : 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
             p: 2
         }}>
             <Container maxWidth="sm">
-                <Paper elevation={24} sx={{ p: { xs: 3, md: 5 }, borderRadius: 4, textAlign: 'center' }}>
+                <Paper elevation={24} sx={{ p: { xs: 3, md: 5 }, borderRadius: 4, textAlign: 'center', bgcolor: 'background.paper' }}>
                     <Box sx={{ mb: 3, display: 'inline-flex', p: 2, bgcolor: 'primary.light', borderRadius: '50%', color: 'primary.main' }}>
                         {isSignup ? <UserPlus size={32} /> : <Lock size={32} />}
                     </Box>

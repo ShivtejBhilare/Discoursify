@@ -39,4 +39,7 @@ public class Session {
 
     @ElementCollection
     private java.util.List<Participant> participants;
+
+    @ElementCollection
+    private java.util.List<Participant> waitingList;
 }

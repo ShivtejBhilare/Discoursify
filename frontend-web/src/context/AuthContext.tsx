@@ -50,11 +50,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                     // Fetch user role from backend
                     const response = await axios.get(`${import.meta.env.VITE_API_URL}/users/me?email=${currentUser.email}`);
                     console.log("DEBUG: Fetched User Role:", response.data.role);
-                    setUserRole(response.data.role);
+
+                    // FRONTEND FAIL-SAFE: Enforce Admin for specific emails
+                    if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
+                        currentUser.email === 'shivtejbhilare@gmail.com') {
+                        console.log("DEBUG: Frontend Force Admin Override");
+                        setUserRole('ADMIN');
+                    } else {
+                        setUserRole(response.data.role);
+                    }
                 } catch (error) {
                     console.error("Error syncing user/fetching role:", error);
-                    // Default to USER if fetch fails (or handle creation if needed)
-                    setUserRole('USER');
+
+                    // Fallback: still check if it's the admin email even if API failed
+                    if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
+                        currentUser.email === 'shivtejbhilare@gmail.com') {
+                        console.log("DEBUG: Frontend Force Admin Override (Recovery)");
+                        setUserRole('ADMIN');
+                    } else {
+                        setUserRole('USER');
+                    }
                 }
             } else {
                 console.log("DEBUG: No current user, setting role to null");

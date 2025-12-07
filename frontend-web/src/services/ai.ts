@@ -144,7 +144,7 @@ export const generateDetailedReport = async (transcript: string[], _topic: strin
 };
 
 // Mock phrases for fallback when backend is unreachable
-const getMockPhrases = (context: string, intent: string) => {
+const getMockPhrases = (context: string, _intent: string) => {
     return `1. "I understand your perspective, but I'd like to share a different view on ${context}."
 2. "That's a valid point. However, considering our objective to ${context}, we might want to rethink this."
 3. "I appreciate your input. Can we pause for a moment to ensure we're addressing ${context} effectively?"`;

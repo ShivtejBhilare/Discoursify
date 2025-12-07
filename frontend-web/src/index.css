@@ -4,8 +4,7 @@
   font-weight: 400;
 
   color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.9);
-  background-color: #0f172a; /* Slate 900 - Richer dark */
+  /* Colors handled by MUI definitions */
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -24,7 +23,7 @@ body {
   place-items: center;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #0f172a;
+  /* background-color handled by ThemeContext */
 }
 
 /* Custom Scrollbar */
@@ -46,19 +45,27 @@ body {
   background: #64748b;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   line-height: 1.1;
   font-weight: 700;
 }
 
 a {
   font-weight: 500;
-  color: #60a5fa; /* Blue 400 */
+  color: #60a5fa;
+  /* Blue 400 */
   text-decoration: inherit;
   transition: color 0.2s;
 }
+
 a:hover {
-  color: #93c5fd; /* Blue 300 */
+  color: #93c5fd;
+  /* Blue 300 */
 }
 
 button {
@@ -72,10 +79,12 @@ button {
   cursor: pointer;
   transition: all 0.25s;
 }
+
 button:hover {
   border-color: #646cff;
   transform: translateY(-1px);
 }
+
 button:focus,
 button:focus-visible {
   outline: 4px auto -webkit-focus-ring-color;
@@ -83,15 +92,21 @@ button:focus-visible {
 
 @media (prefers-color-scheme: light) {
   :root {
-    color: #1e293b; /* Slate 800 */
-    background-color: #f8fafc; /* Slate 50 */
+    color: #1e293b;
+    /* Slate 800 */
+    background-color: #f8fafc;
+    /* Slate 50 */
   }
+
   body {
     background-color: #f8fafc;
   }
+
   a:hover {
-    color: #2563eb; /* Blue 600 */
+    color: #2563eb;
+    /* Blue 600 */
   }
+
   button {
     background-color: #ffffff;
     color: #0f172a;
@@ -101,8 +116,15 @@ button:focus-visible {
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fade-in {

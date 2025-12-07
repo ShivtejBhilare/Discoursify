@@ -1,7 +1,8 @@
 import { Box, Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Typography, Avatar, IconButton, AppBar, Toolbar, useMediaQuery, useTheme } from '@mui/material';
-import { LayoutDashboard, Video, Users, FileText, BarChart2, BookOpen, Settings, LogOut, Menu as MenuIcon } from 'lucide-react';
+import { LayoutDashboard, Video, Users, FileText, BarChart2, BookOpen, Settings, LogOut, Menu as MenuIcon, Sun, Moon } from 'lucide-react';
 import { useNavigate, useLocation, Outlet, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useThemeContext } from '../context/ThemeContext';
 import { useState } from 'react';
 
 const drawerWidth = 260;
@@ -19,7 +20,8 @@ const Layout = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { userEmail, userRole, logout } = useAuth();
-    const theme = useTheme();
+    const theme = useTheme(); // MUI Theme
+    const { mode, toggleTheme } = useThemeContext(); // Custom Context
     const isMobile = useMediaQuery(theme.breakpoints.down('md'));
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -31,8 +33,6 @@ const Layout = () => {
         logout();
         navigate('/login');
     };
-
-
 
     const isAdmin = userRole === 'ADMIN';
 
@@ -65,11 +65,11 @@ const Layout = () => {
                                     py: 1.5,
                                     '&.Mui-selected': {
                                         bgcolor: 'primary.light',
-                                        color: 'primary.main',
+                                        color: 'primary.contrastText', // Correct reading of contrast
                                         '&:hover': { bgcolor: 'primary.light' },
-                                        '& .MuiListItemIcon-root': { color: 'primary.main' },
+                                        '& .MuiListItemIcon-root': { color: 'inherit' }, // Use inherit
                                     },
-                                    '&:hover': { bgcolor: 'rgba(0,0,0,0.02)' },
+                                    '&:hover': { bgcolor: 'action.hover' },
                                 }}
                             >
                                 <ListItemIcon sx={{ minWidth: 40, color: location.pathname === item.path ? 'inherit' : 'text.secondary' }}>
@@ -95,11 +95,11 @@ const Layout = () => {
                                     py: 1.5,
                                     '&.Mui-selected': {
                                         bgcolor: 'primary.light',
-                                        color: 'primary.main',
+                                        color: 'primary.contrastText',
                                         '&:hover': { bgcolor: 'primary.light' },
-                                        '& .MuiListItemIcon-root': { color: 'primary.main' },
+                                        '& .MuiListItemIcon-root': { color: 'inherit' },
                                     },
-                                    '&:hover': { bgcolor: 'rgba(0,0,0,0.02)' },
+                                    '&:hover': { bgcolor: 'action.hover' },
                                 }}
                             >
                                 <ListItemIcon sx={{ minWidth: 40, color: location.pathname === '/admin' ? 'inherit' : 'text.secondary' }}>
@@ -116,9 +116,19 @@ const Layout = () => {
             </Box>
 
             <Box sx={{ mt: 'auto', p: 2 }}>
-                <Box sx={{ p: 2, bgcolor: 'rgba(0,0,0,0.02)', borderRadius: 3 }}>
+                {/* Theme Toggle in Drawer Footer */}
+                <Box sx={{ mb: 2, px: 1 }}>
+                    <ListItemButton onClick={toggleTheme} sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider', justifyContent: 'center' }}>
+                        <ListItemIcon sx={{ minWidth: 'auto', mr: 1 }}>
+                            {mode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                        </ListItemIcon>
+                        <ListItemText primary={mode === 'dark' ? "Light Mode" : "Dark Mode"} />
+                    </ListItemButton>
+                </Box>
+
+                <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 3 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-                        <Avatar sx={{ bgcolor: 'grey.300' }}>{userEmail?.[0]?.toUpperCase() || 'U'}</Avatar>
+                        <Avatar sx={{ bgcolor: 'grey.500' }}>{userEmail?.[0]?.toUpperCase() || 'U'}</Avatar>
                         <Box sx={{ overflow: 'hidden' }}>
                             <Typography variant="subtitle2" fontWeight="bold" noWrap>{userEmail || 'User'}</Typography>
                             <Typography variant="caption" color="text.secondary">{isAdmin ? 'admin' : 'user'}</Typography>
@@ -136,15 +146,17 @@ const Layout = () => {
     );
 
     return (
-        <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f8f9fa' }}>
+        <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary' }}>
             {/* Mobile AppBar */}
             {isMobile && (
                 <AppBar
                     position="fixed"
+                    elevation={0}
                     sx={{
-                        bgcolor: 'white',
-                        color: 'text.primary',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
+                        backgroundImage: 'none'
+                        // bgcolor automatically handled by theme
                     }}
                 >
                     <Toolbar>
@@ -172,16 +184,13 @@ const Layout = () => {
                     variant="temporary"
                     open={mobileOpen}
                     onClose={handleDrawerToggle}
-                    ModalProps={{
-                        keepMounted: true, // Better mobile performance
-                    }}
+                    ModalProps={{ keepMounted: true }}
                     sx={{
                         '& .MuiDrawer-paper': {
                             width: drawerWidth,
                             boxSizing: 'border-box',
                             borderRight: 'none',
-                            boxShadow: '4px 0 24px rgba(0,0,0,0.1)',
-                            bgcolor: '#ffffff',
+                            // bgcolor automatically handled by theme
                         },
                     }}
                 >
@@ -198,8 +207,7 @@ const Layout = () => {
                             width: drawerWidth,
                             boxSizing: 'border-box',
                             borderRight: 'none',
-                            boxShadow: '4px 0 24px rgba(0,0,0,0.02)',
-                            bgcolor: '#ffffff',
+                            // bgcolor automatically handled by theme
                         },
                     }}
                 >
@@ -213,8 +221,8 @@ const Layout = () => {
                 sx={{
                     flexGrow: 1,
                     p: { xs: 2, sm: 3, md: 4 },
-                    mt: { xs: 8, md: 0 }, // Add margin-top for mobile AppBar
-                    overflow: 'auto',
+                    mt: { xs: 8, md: 0 },
+                    overflowX: 'hidden', // Prevent horizontal scroll
                     width: { xs: '100%', md: `calc(100% - ${drawerWidth}px)` }
                 }}
             >

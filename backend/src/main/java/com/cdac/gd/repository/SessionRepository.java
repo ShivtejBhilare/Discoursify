@@ -12,6 +12,8 @@ public interface SessionRepository extends JpaRepository<Session, UUID> {
 
     List<Session> findByStatusIn(List<String> statuses);
 
+    java.util.Optional<Session> findByCode(String code);
+
     Long countByStatus(String status);
 
     @org.springframework.data.jpa.repository.Query("SELECT DATE(s.startTime) as date, COUNT(s) as count FROM Session s WHERE s.startTime >= :startDate GROUP BY DATE(s.startTime) ORDER BY date")
@@ -22,4 +24,6 @@ public interface SessionRepository extends JpaRepository<Session, UUID> {
 
     @org.springframework.data.jpa.repository.Query("SELECT AVG(TIMESTAMPDIFF(MINUTE, s.startTime, s.endTime)) FROM Session s WHERE s.endTime IS NOT NULL")
     Double getAverageSessionDuration();
+
+    Long countByStatusIn(List<String> statuses);
 }
