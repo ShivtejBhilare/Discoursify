@@ -38,39 +38,82 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             setUser(currentUser);
 
             if (currentUser && currentUser.email) {
-                try {
-                    // Sync user with backend
-                    await axios.post(`${import.meta.env.VITE_API_URL}/users`, {
-                        email: currentUser.email,
-                        name: currentUser.displayName || currentUser.email.split('@')[0],
-                        profilePicture: currentUser.photoURL,
-                        emailVerified: currentUser.emailVerified
-                    });
+                const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-                    // Fetch user role from backend
-                    const response = await axios.get(`${import.meta.env.VITE_API_URL}/users/me?email=${currentUser.email}`);
-                    console.log("DEBUG: Fetched User Role:", response.data.role);
+                const syncUserWithBackend = async (retryCount = 0) => {
+                    try {
+                        console.log(`Syncing user with backend (Attempt ${retryCount + 1})...`);
+                        const token = await currentUser.getIdToken();
 
-                    // FRONTEND FAIL-SAFE: Enforce Admin for specific emails
-                    if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
-                        currentUser.email === 'shivtejbhilare@gmail.com') {
-                        console.log("DEBUG: Frontend Force Admin Override");
-                        setUserRole('ADMIN');
-                    } else {
-                        setUserRole(response.data.role);
+                        // Sync user with backend
+                        const response = await axios.post(`${API_URL}/users`, {
+                            email: currentUser.email,
+                            name: currentUser.displayName || currentUser.email?.split('@')[0],
+                            profilePicture: currentUser.photoURL,
+                            emailVerified: currentUser.emailVerified
+                        }, {
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${token}`
+                            }
+                        });
+
+                        console.log("User synced successfully:", response.data);
+
+                        // Fetch user role from backend
+                        const roleResponse = await axios.get(`${API_URL}/users/me?email=${currentUser.email}`, {
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+                        console.log("DEBUG: Fetched User Role:", roleResponse.data.role);
+
+                        // Check if banned
+                        if (roleResponse.data.status === 'banned') {
+                            console.warn("User is BANNED. Redirecting...");
+                            await firebaseSignOut(auth);
+                            window.location.href = '/banned'; // Force redirect
+                            return;
+                        }
+
+                        // FRONTEND FAIL-SAFE: Enforce Admin for specific emails
+                        if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
+                            currentUser.email === 'shivtejbhilare@gmail.com') {
+                            console.log("DEBUG: Frontend Force Admin Override");
+                            setUserRole('ADMIN');
+                        } else {
+                            setUserRole(roleResponse.data.role);
+                        }
+
+                    } catch (error: any) {
+                        console.error(`Error syncing user (Attempt ${retryCount + 1}):`, error);
+
+                        // Handle Banned User Error (403 Forbidden)
+                        if (error.response && error.response.status === 403 && error.response.data === "User is banned") {
+                            console.warn("User is BANNED (403). Redirecting...");
+                            await firebaseSignOut(auth);
+                            window.location.href = '/banned';
+                            return;
+                        }
+
+                        // Retry logic for network errors or server startup
+                        if (retryCount < 3) {
+                            console.log(`Retrying sync in ${2 * (retryCount + 1)} seconds...`);
+                            setTimeout(() => syncUserWithBackend(retryCount + 1), 2000 * (retryCount + 1));
+                        } else {
+                            // Fallback: still check if it's the admin email even if API failed
+                            if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
+                                currentUser.email === 'shivtejbhilare@gmail.com') {
+                                console.log("DEBUG: Frontend Force Admin Override (Recovery)");
+                                setUserRole('ADMIN');
+                            } else {
+                                setUserRole('USER');
+                            }
+                        }
                     }
-                } catch (error) {
-                    console.error("Error syncing user/fetching role:", error);
+                };
 
-                    // Fallback: still check if it's the admin email even if API failed
-                    if (currentUser.email === 'bhilareshivtejofficial@gmail.com' ||
-                        currentUser.email === 'shivtejbhilare@gmail.com') {
-                        console.log("DEBUG: Frontend Force Admin Override (Recovery)");
-                        setUserRole('ADMIN');
-                    } else {
-                        setUserRole('USER');
-                    }
-                }
+                // Trigger the sync
+                syncUserWithBackend();
+
             } else {
                 console.log("DEBUG: No current user, setting role to null");
                 setUserRole(null);

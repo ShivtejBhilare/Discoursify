@@ -15,7 +15,7 @@ import java.util.Map;
 @Service
 public class AiEvaluationService {
 
-    @Value("${github.token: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}")
+    @Value("${github.token}")
     private String githubToken;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -96,12 +96,16 @@ public class AiEvaluationService {
         return callAiApi(prompt, 300);
     }
 
-    public String generateGDTopics() {
-        String prompt = "You are an expert in group discussions. Generate 6 unique, thought-provoking, and debatable group discussion topics based on current global events (as of "
+    public String generateGDTopics(String category) {
+        String categoryPrompt = (category == null || category.equalsIgnoreCase("Random"))
+                ? "diverse (mix of Geopolitics, Social Ethics, Technology, Economics, and Abstract)"
+                : "focused specifically on the category: '" + category + "'";
+
+        String prompt = "You are an expert in group discussions. Generate 6 unique, thought-provoking, and debatable group discussion topics "
+                + categoryPrompt + " based on current global events (as of "
                 + java.time.LocalDate.now() + "), emerging trends, and abstract concepts. \n" +
                 "Rules:\n" +
-                "1. Topics must be diverse (mix of Geopolitics, Social Ethics, Technology, Economics, and Abstract).\n"
-                +
+                "1. Topics must be STRICTLY " + categoryPrompt + ". Do not deviate.\n" +
                 "2. AVOID generic topics like 'AI vs Human', 'Online Education', or 'Social Media'.\n" +
                 "3. Focus on specific, nuanced issues (e.g., instead of 'Climate Change', use 'The economic viability of Green Hydrogen in developing nations').\n"
                 +
@@ -156,42 +160,125 @@ public class AiEvaluationService {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("Authorization", "Bearer " + githubToken);
 
+        Map<String, Object> message = new HashMap<>();
+        message.put("role", "user");
+        message.put("content", prompt);
+
         Map<String, Object> body = new HashMap<>();
-        body.put("model", "gpt-4o");
-        body.put("messages", List.of(
-                Map.of("role", "system", "content", "You are a helpful AI assistant."),
-                Map.of("role", "user", "content", prompt)));
+        body.put("model", "gpt-4o"); // Standard GitHub Model
+        body.put("messages", List.of(message));
+        body.put("temperature", 1.0);
         body.put("max_tokens", maxTokens);
+        body.put("top_p", 1.0);
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
 
         try {
-            // Mock if token is placeholder
-            if (githubToken == null || githubToken.equals("your_github_token") || githubToken.contains("placeholder")) {
-                // If token is invalid, return HIGH QUALITY randomized mock data instead of an
-                // error message.
-                // This ensures the user sees diverse topics even without a working API.
-                return getMockTopics();
+            if (githubToken == null || githubToken.isEmpty() || githubToken.contains("placeholder")) {
+                return getFallbackResponse(prompt);
             }
 
-            ResponseEntity<Map> response = restTemplate
-                    .postForEntity("https://models.inference.ai.azure.com/chat/completions", request, Map.class);
-            Map<String, Object> responseBody = response.getBody();
-            List<Map<String, Object>> choices = (List<Map<String, Object>>) responseBody.get("choices");
-            Map<String, Object> message = (Map<String, Object>) choices.get(0).get("message");
-            return (String) message.get("content");
+            String url = "https://models.inference.ai.azure.com/chat/completions";
 
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
+
+            if (response.getBody() != null && response.getBody().containsKey("choices")) {
+                List<Map<String, Object>> choices = (List<Map<String, Object>>) response.getBody().get("choices");
+                if (choices != null && !choices.isEmpty()) {
+                    Map<String, Object> messageObj = (Map<String, Object>) choices.get(0).get("message");
+                    if (messageObj != null && messageObj.containsKey("content")) {
+                        String text = (String) messageObj.get("content");
+                        return text.replace("```json", "").replace("```", "").trim();
+                    }
+                }
+            }
+            logError("Response invalid: " + response.getBody());
+            return getFallbackResponse(prompt);
+
+        } catch (org.springframework.web.client.HttpClientErrorException
+                | org.springframework.web.client.HttpServerErrorException e) {
+            logError("API Error: " + e.getStatusCode() + " - " + e.getResponseBodyAsString());
+            return getFallbackResponse(prompt);
         } catch (Exception e) {
+            logError("Exception: " + e.getMessage());
             e.printStackTrace();
-            // Fallback to mock topics if API fails
-            if (prompt.contains("Generate 6 unique")) {
-                return getMockTopics();
-            }
-            return "Error calling AI service: " + e.getMessage();
+            return getFallbackResponse(prompt);
         }
     }
 
-    private String getMockTopics() {
+    private void logError(String message) {
+        try (java.io.FileWriter fw = new java.io.FileWriter("ai_debug.log", true);
+                java.io.PrintWriter pw = new java.io.PrintWriter(fw)) {
+            pw.println(java.time.LocalDateTime.now() + ": " + message);
+        } catch (java.io.IOException e) {
+            System.err.println("Failed to write log: " + e.getMessage());
+        }
+    }
+
+    private String getFallbackResponse(String prompt) {
+        if (prompt.contains("Generate 6 unique")) {
+            // Extract category if present
+            String category = "Random";
+            if (prompt.contains("focused specifically on the category: '")) {
+                int start = prompt.indexOf("focused specifically on the category: '") + 39;
+                int end = prompt.indexOf("'", start);
+                if (start > 38 && end > start) {
+                    category = prompt.substring(start, end);
+                }
+            }
+            return getMockTopics(category);
+        } else if (prompt.contains("Explain this topic")) {
+            return "AI Explanation (Fallback): This topic explores the intersection of modern technology and societal values. It is highly relevant in today's context as it impacts policy, economics, and individual rights. Key perspectives include the balance between innovation and regulation.";
+        } else if (prompt.contains("Generate 5-7 key discussion points")) {
+            return "- The economic implications of this issue are vast and multifaceted.\n- Social equity must be considered when implementing new policies.\n- Technological advancements could serve as a double-edged sword.\n- Global cooperation is essential for a sustainable solution.\n- The long-term impact on future generations remains uncertain.";
+        } else if (prompt.contains("generate a single, controversial, and debatable motion")) {
+            return "This house believes that immediate radical reform is necessary to address the crisis described.";
+        } else if (prompt.contains("Evaluate the following argument")) {
+            return "{\"score\": 7, \"strength\": \"Moderate\", \"feedback\": \"Good effort. Your argument has a clear premise but lacks specific evidence.\", \"improvement\": \"Include a concrete example or statistic to strengthen your point.\"}";
+        } else if (prompt.contains("Provide a concise definition")) {
+            return "{\"definition\": \"A fallback definition (API Unavailable).\", \"synonyms\": [\"Alternative\", \"Option\", \"Choice\"], \"examples\": [\"This is a fallback example.\", \"The AI service is currently unavailable.\", \"Please check your API token.\"]}";
+        } else if (prompt.contains("Generate 3 variations of a phrase")) {
+            return "1. \"I see where you're coming from, but I have a different take.\"\n2. \"That's an interesting point; however, consider this perspective.\"\n3. \"While I agree with part of that, we should also look at the downsides.\"";
+        } else if (prompt.contains("Analyze this news article")) {
+            return "- Key Point 1: The article discusses a major shift in global policy.\n- Key Point 2: Economic factors are driving these changes.\n- Key Point 3: Experts warn of potential long-term consequences.";
+        } else if (prompt.contains("Analyze the following transcript")) {
+            return "1. **Score**: 7/10\n2. **Analysis**: You communicated your ideas clearly but could improve on active listening.\n3. **Improvements**:\n   - **Said**: \"I disagree.\"\n   - **Should have said**: \"I see your point, but I have a different perspective.\"\n   - **Reason**: More polite and constructive.\n4. **Key Metrics**:\n   - Clarity: High\n   - Confidence: Medium\n   - Listening: Medium";
+        }
+        return "Unable to generate content at this time. (AI Service Error)";
+    }
+
+    private String getMockTopics(String category) {
+        // Define category-specific mocks
+        Map<String, String[]> categoryMocks = new HashMap<>();
+
+        categoryMocks.put("Technology", new String[] {
+                "{\"topic\": \"The Ethical Implications of AI in Healthcare\", \"context\": \"Balancing diagnostic accuracy with patient privacy.\"},",
+                "{\"topic\": \"The Dead Internet Theory\", \"context\": \"Is the internet becoming populated purely by bots?\"},",
+                "{\"topic\": \"Cybersecurity in Quantum Computing Era\", \"context\": \"Preparing for the post-encryption world.\"},",
+                "{\"topic\": \"Algorithm Bias in Hiring\", \"context\": \"Can AI be truly objective in recruitment?\"},",
+                "{\"topic\": \"Deepfakes and Political Stability\", \"context\": \"The impact of synthetic media on democracy.\"},",
+                "{\"topic\": \"Space Internet Constellations\", \"context\": \"Impact of Starlink and others on astronomy and connectivity.\"},"
+        });
+
+        categoryMocks.put("Economics", new String[] {
+                "{\"topic\": \"Universal Basic Income vs Guaranteed Jobs\", \"context\": \"Which model best suits the automation age?\"},",
+                "{\"topic\": \"De-dollarization of Global Trade\", \"context\": \"The rise of BRICS currency and its impact on the USD.\"},",
+                "{\"topic\": \"The Gig Economy: Freedom or Exploitation?\", \"context\": \"Assessing the long-term viability of contract work.\"},",
+                "{\"topic\": \"Cryptocurrency Regulation\", \"context\": \"Balancing innovation with financial stability.\"},",
+                "{\"topic\": \"Inflation vs Recession\", \"context\": \"Central bank policies and their impact on the middle class.\"},",
+                "{\"topic\": \"Sustainable Capitalism\", \"context\": \"Can profit motives align with environmental goals?\"},"
+        });
+
+        categoryMocks.put("Geopolitics", new String[] {
+                "{\"topic\": \"The Future of the Arctic Route\", \"context\": \"Geopolitical competition for new trade routes.\"},",
+                "{\"topic\": \"Digital Sovereignty\", \"context\": \"Nations building their own internet firewalls and data laws.\"},",
+                "{\"topic\": \"Resource Wars: Water\", \"context\": \"The next major conflict trigger in developing regions.\"},",
+                "{\"topic\": \"Soft Power in the 21st Century\", \"context\": \"Influence of culture vs military might.\"},",
+                "{\"topic\": \"The Relevance of the UN\", \"context\": \"Is the United Nations still effective in conflict resolution?\"},",
+                "{\"topic\": \"Space Militarization\", \"context\": \"The race to control low-earth orbit assets.\"}"
+        });
+
+        // Default constraints for "Random" or unknown categories
         String[] templates = {
                 "{\"topic\": \"The Ethical Implications of AI in Healthcare\", \"context\": \"Balancing diagnostic accuracy with patient privacy and algorithmic bias.\"},",
                 "{\"topic\": \"Universal Basic Income in the Age of Automation\", \"context\": \"Should nations implement UBI as AI displaces traditional jobs?\"},",
@@ -205,8 +292,19 @@ public class AiEvaluationService {
                 "{\"topic\": \"The Role of Art in an AI-Generated World\", \"context\": \"Does human creativity still hold value when machines can produce art?\"}"
         };
 
+        String[] selectedArr = templates;
+
+        // If we have specific mocks for the category, use them
+        if (category != null && categoryMocks.containsKey(category)) {
+            selectedArr = categoryMocks.get(category);
+        } else if (category != null && !category.equals("Random")) {
+            // If category is something else (e.g. Health), filter random templates best we
+            // can or just return random
+            // For now, return Random to avoid returning empty
+        }
+
         // Shuffle and pick 6
-        List<String> selected = new java.util.ArrayList<>(java.util.Arrays.asList(templates));
+        List<String> selected = new java.util.ArrayList<>(java.util.Arrays.asList(selectedArr));
         java.util.Collections.shuffle(selected);
 
         StringBuilder json = new StringBuilder("[");

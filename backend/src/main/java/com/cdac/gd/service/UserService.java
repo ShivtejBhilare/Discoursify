@@ -56,9 +56,13 @@ public class UserService {
     }
 
     public User syncUser(User user) {
+        System.out.println("UserService: Syncing user " + user.getEmail());
         Optional<User> existingUser = userRepository.findByEmail(user.getEmail());
+
         if (existingUser.isPresent()) {
             User dbUser = existingUser.get();
+            System.out.println("UserService: Updating existing user " + dbUser.getId());
+
             dbUser.setName(user.getName());
             dbUser.setProfilePicture(user.getProfilePicture());
             dbUser.setLastLogin(java.time.LocalDateTime.now());
@@ -79,15 +83,20 @@ public class UserService {
 
             return userRepository.save(dbUser);
         } else {
+            System.out.println("UserService: Creating new user for " + user.getEmail());
+
             user.setCreatedAt(java.time.LocalDateTime.now());
             user.setLastLogin(java.time.LocalDateTime.now());
+
             if (user.getEmail().equalsIgnoreCase("shivtejbhilare@gmail.com")
                     || user.getEmail().equalsIgnoreCase("bhilareshivtejofficial@gmail.com")
                     || user.getEmail().startsWith("admin")
                     || user.getEmail().equals("dev@example.com")) {
                 user.setRole("ADMIN");
+                System.out.println("UserService: New user assigned ADMIN role");
             } else {
                 user.setRole("USER");
+                System.out.println("UserService: New user assigned USER role");
             }
             user.setStatus("active");
             return userRepository.save(user);

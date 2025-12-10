@@ -60,7 +60,7 @@ const RecordingDetails = () => {
     if (!session) {
         return (
             <Box sx={{ p: 4, textAlign: 'center' }}>
-                <Typography variant="h6">Recording not found</Typography>
+                <Typography variant="h6">Report not found</Typography>
             </Box>
         );
     }

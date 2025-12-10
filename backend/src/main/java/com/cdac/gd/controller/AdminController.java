@@ -71,15 +71,35 @@ public class AdminController {
     /**
      * Ban or unban a user
      */
+    /**
+     * Ban or unban a user
+     */
     @PostMapping("/users/{id}/ban")
     public ResponseEntity<User> toggleUserBan(
             @PathVariable Long id,
             @RequestBody Map<String, Object> request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            java.security.Principal principal) {
         boolean banned = (Boolean) request.getOrDefault("banned", false);
-        String adminEmail = (String) request.getOrDefault("adminEmail", "admin@example.com");
+        String adminEmail = principal != null ? principal.getName()
+                : (String) request.getOrDefault("adminEmail", "unknown_admin");
         String ipAddress = httpRequest.getRemoteAddr();
         return ResponseEntity.ok(adminService.toggleUserBan(id, banned, adminEmail, ipAddress));
+    }
+
+    /**
+     * Update user role
+     */
+    @PutMapping("/users/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> request,
+            HttpServletRequest httpRequest,
+            java.security.Principal principal) {
+        String newRole = request.get("role");
+        String adminEmail = principal != null ? principal.getName() : "unknown_admin";
+        String ipAddress = httpRequest.getRemoteAddr();
+        return ResponseEntity.ok(adminService.updateUserRole(id, newRole, adminEmail, ipAddress));
     }
 
     @Autowired
@@ -91,8 +111,9 @@ public class AdminController {
     @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Map<String, String>> forceEndSession(
             @PathVariable UUID id,
-            HttpServletRequest httpRequest) {
-        String adminEmail = "admin@example.com"; // Default for now
+            HttpServletRequest httpRequest,
+            java.security.Principal principal) {
+        String adminEmail = principal != null ? principal.getName() : "unknown_admin";
         String ipAddress = httpRequest.getRemoteAddr();
         adminService.forceEndSession(id, adminEmail, ipAddress);
 
@@ -111,9 +132,10 @@ public class AdminController {
     @PostMapping("/users")
     public ResponseEntity<User> createUser(
             @RequestBody User user,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            java.security.Principal principal) {
         // Default password or other fields if needed
-        String adminEmail = "admin@example.com"; // Should get from security context
+        String adminEmail = principal != null ? principal.getName() : "unknown_admin";
         String ipAddress = httpRequest.getRemoteAddr();
         return ResponseEntity.ok(adminService.createUser(user, adminEmail, ipAddress));
     }

@@ -9,6 +9,7 @@ export default defineConfig({
     host: true,
     port: 5174,
     strictPort: true,
+    allowedHosts: ['.ngrok-free.app'],
     proxy: {
       '/api': {
         target: 'https://localhost:8443',

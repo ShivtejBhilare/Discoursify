@@ -280,6 +280,29 @@ public class AdminService {
         return auditLogService.getRecentLogs();
     }
 
+    // Update User Role (e.g., Make Admin)
+    public User updateUserRole(Long userId, String newRole, String adminEmail, String ipAddress) {
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isPresent()) {
+            User user = userOpt.get();
+            String oldRole = user.getRole();
+            user.setRole(newRole.toUpperCase());
+            User savedUser = userRepository.save(user);
+
+            // Log audit trail
+            auditLogService.logAction(
+                    "USER_ROLE_UPDATED",
+                    adminEmail,
+                    "USER",
+                    userId.toString(),
+                    String.format("User %s role changed from %s to %s", user.getEmail(), oldRole, user.getRole()),
+                    ipAddress);
+
+            return savedUser;
+        }
+        throw new RuntimeException("User not found");
+    }
+
     // Get analytics data
     public Map<String, Object> getAnalytics(String period) {
         Map<String, Object> analytics = new HashMap<>();

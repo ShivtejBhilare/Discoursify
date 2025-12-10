@@ -2,9 +2,14 @@ import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
+const getConfig = () => {
+    const token = localStorage.getItem('authToken');
+    return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+};
+
 export const generateSummary = async (text: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: text });
+        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: text }, getConfig());
         return response.data;
     } catch (error) {
         console.error("AI Generation Error:", error);
@@ -14,7 +19,7 @@ export const generateSummary = async (text: string) => {
 
 export const analyzeNews = async (articleContent: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/analyze-news`, { text: articleContent });
+        const response = await axios.post(`${API_URL}/ai/analyze-news`, { text: articleContent }, getConfig());
         return response.data;
     } catch (error) {
         console.error("AI Analysis Error:", error);
@@ -22,9 +27,9 @@ export const analyzeNews = async (articleContent: string) => {
     }
 };
 
-export const generateGDTopics = async () => {
+export const generateGDTopics = async (category: string = 'Random') => {
     try {
-        const response = await axios.post(`${API_URL}/ai/generate-topics`);
+        const response = await axios.post(`${API_URL}/ai/generate-topics`, { category }, getConfig());
         let content = response.data;
 
         // If content is a string (JSON string), parse it
@@ -56,7 +61,7 @@ const getFallbackTopics = () => [
 
 export const explainTopic = async (topic: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/explain-topic`, { topic });
+        const response = await axios.post(`${API_URL}/ai/explain-topic`, { topic }, getConfig());
         return response.data;
     } catch (error) {
         console.error("Explanation Error:", error);
@@ -66,7 +71,7 @@ export const explainTopic = async (topic: string) => {
 
 export const generateKeyPoints = async (topic: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/key-points`, { topic });
+        const response = await axios.post(`${API_URL}/ai/key-points`, { topic }, getConfig());
         return response.data;
     } catch (error) {
         console.error("Key Points Error:", error);
@@ -76,7 +81,7 @@ export const generateKeyPoints = async (topic: string) => {
 
 export const generateDebateMotion = async (text: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/debate/motion`, { text });
+        const response = await axios.post(`${API_URL}/ai/debate/motion`, { text }, getConfig());
         return response.data;
     } catch (error) {
         console.error("Debate Motion Error:", error);
@@ -86,7 +91,7 @@ export const generateDebateMotion = async (text: string) => {
 
 export const evaluateArgument = async (motion: string, argument: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/debate/evaluate`, { motion, argument });
+        const response = await axios.post(`${API_URL}/ai/debate/evaluate`, { motion, argument }, getConfig());
         let content = response.data;
         if (typeof content === 'string') {
             content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
@@ -101,7 +106,7 @@ export const evaluateArgument = async (motion: string, argument: string) => {
 
 export const getWordDefinition = async (word: string) => {
     try {
-        const response = await axios.post(`${API_URL}/ai/dictionary`, { word });
+        const response = await axios.post(`${API_URL}/ai/dictionary`, { word }, getConfig());
         let content = response.data;
         if (typeof content === 'string') {
             content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
@@ -135,7 +140,7 @@ export const generateDetailedReport = async (transcript: string[], _topic: strin
     // For now, let's map it to evaluate as it takes a transcript
     try {
         const transcriptText = transcript.join('\n');
-        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: transcriptText });
+        const response = await axios.post(`${API_URL}/ai/evaluate`, { transcript: transcriptText }, getConfig());
         return response.data;
     } catch (error) {
         console.error("Detailed Report Error:", error);

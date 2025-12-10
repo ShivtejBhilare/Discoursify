@@ -28,8 +28,9 @@ public class AiController {
     }
 
     @PostMapping("/generate-topics")
-    public ResponseEntity<String> generateTopics() {
-        return ResponseEntity.ok(aiService.generateGDTopics());
+    public ResponseEntity<String> generateTopics(@RequestBody(required = false) Map<String, String> payload) {
+        String category = (payload != null) ? payload.getOrDefault("category", "Random") : "Random";
+        return ResponseEntity.ok(aiService.generateGDTopics(category));
     }
 
     @PostMapping("/explain-topic")

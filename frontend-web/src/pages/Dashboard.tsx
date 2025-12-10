@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Box, Grid, Paper, Typography, Chip } from '@mui/material';
-import { Users, Calendar, Video, BookOpen, ArrowRight, Award, Target, Clock } from 'lucide-react';
+import { Users, Calendar, Video, BookOpen, ArrowRight, Award, Target } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -66,32 +66,66 @@ const Dashboard = () => {
                 const reports = reportsRes.data;
 
                 // Calculate Stats
-                const meetingsJoined = sessions.filter(s => s.participants.some(p => p.email === userEmail)).length;
+                // Include sessions where user is participant OR host
+                const meetingsJoined = sessions.filter(s =>
+                    (s.participants && s.participants.some((p: any) => p.email === userEmail)) ||
+                    s.hostEmail === userEmail
+                ).length;
 
                 // Calculate total hours (approximate based on session duration or 30m default)
                 // Since we don't track exact duration per user yet, we'll estimate
-                const totalHours = (meetingsJoined * 0.5).toFixed(1);
+                // const totalHours = (meetingsJoined * 0.5).toFixed(1);
 
-                // Parse scores from reports
-                const scores = reports.map((r: any) => {
+                // Parse scores and detailed metrics from reports
+                const scores: number[] = [];
+                const clarityScores: number[] = [];
+                const listeningScores: number[] = [];
+
+                const parseMetric = (content: string, metricName: string): number => {
+                    const match = content.match(new RegExp(`- ${metricName}: (High|Medium|Low)`, 'i'));
+                    if (match) {
+                        switch (match[1].toLowerCase()) {
+                            case 'high': return 95;
+                            case 'medium': return 75;
+                            case 'low': return 50;
+                            default: return 70;
+                        }
+                    }
+                    return 0;
+                };
+
+                reports.forEach((r: any) => {
+                    // Overall Score
                     const match = r.content.match(/\*\*Score\*\*: (\d+(\.\d+)?)\/10/);
-                    return match ? parseFloat(match[1]) * 10 : 0; // Convert to percentage
-                }).filter((s: number) => s > 0);
+                    if (match) scores.push(parseFloat(match[1]) * 10);
 
-                const avgScore = scores.length > 0
-                    ? (scores.reduce((a: number, b: number) => a + b, 0) / scores.length).toFixed(1)
-                    : 0;
+                    // Detailed Metrics
+                    // const conf = parseMetric(r.content, 'Confidence');
+                    // if (conf) confidenceScores.push(conf);
+
+                    const clarity = parseMetric(r.content, 'Clarity');
+                    if (clarity) clarityScores.push(clarity);
+
+                    const listening = parseMetric(r.content, 'Listening');
+                    if (listening) listeningScores.push(listening);
+                });
+
+                const calculateAvg = (arr: number[]) => arr.length > 0 ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : 0;
+
+                const avgScore = calculateAvg(scores);
+                const avgClarity = calculateAvg(clarityScores);
+                const avgListening = calculateAvg(listeningScores);
 
                 setStats({
                     meetingsJoined,
-                    avgConfidence: avgScore, // Using score as proxy for confidence for now
-                    participationScore: avgScore,
-                    totalHours
+                    avgOverallScore: Number(avgScore) || 0,
+                    avgClarity: Number(avgClarity) || Number(avgScore) || 0,
+                    avgListening: Number(avgListening) || Number(avgScore) || 0
                 });
 
                 // Recent Sessions Data
                 const userSessions = sessions
-                    .filter(s => s.participants.some(p => p.email === userEmail))
+                    .filter(s => (s.participants && s.participants.some((p: any) => p.email === userEmail)) || s.hostEmail === userEmail)
                     .sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime())
                     .slice(0, 3)
                     .map(s => {
@@ -155,13 +189,16 @@ const Dashboard = () => {
                     <StatCard title="Meetings Joined" value={stats?.meetingsJoined || 0} subtext="Total" icon={<Users size={20} />} color="#3b82f6" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Avg Score" value={`${stats?.avgConfidence || 0}%`} subtext="Overall" icon={<Target size={20} />} color="#10b981" />
+                    <StatCard title="Meetings Joined" value={stats?.meetingsJoined || 0} subtext="Total" icon={<Users size={20} />} color="#3b82f6" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Participation Score" value={`${stats?.participationScore || 0}%`} subtext="High" icon={<Award size={20} />} color="#8b5cf6" />
+                    <StatCard title="Avg Score" value={`${stats?.avgOverallScore || 0}%`} subtext="Overall" icon={<Target size={20} />} color="#10b981" />
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                    <StatCard title="Total Hours" value={`${stats?.totalHours || 0}h`} subtext="Approx." icon={<Clock size={20} />} color="#f59e0b" />
+                    <StatCard title="Clarity Score" value={`${stats?.avgClarity || 0}%`} subtext="Communication" icon={<Award size={20} />} color="#8b5cf6" />
+                </Grid>
+                <Grid item xs={12} sm={6} md={3}>
+                    <StatCard title="Listening Score" value={`${stats?.avgListening || 0}%`} subtext="Engagement" icon={<Users size={20} />} color="#f59e0b" />
                 </Grid>
             </Grid>
 
@@ -246,7 +283,7 @@ const Dashboard = () => {
                             </BarChart>
                         </ResponsiveContainer>
                         <Box sx={{ mt: 2, textAlign: 'center' }}>
-                            <Typography variant="h4" fontWeight="bold" color="primary">{stats?.avgConfidence || 0}%</Typography>
+                            <Typography variant="h4" fontWeight="bold" color="primary">{stats?.avgOverallScore || 0}%</Typography>
                             <Typography variant="body2" color="text.secondary">Average Score (Last 5 Sessions)</Typography>
                         </Box>
                     </Paper>

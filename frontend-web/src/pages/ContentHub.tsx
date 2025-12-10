@@ -18,11 +18,7 @@ const categoryColors: Record<string, string> = {
     'Current Affairs': '#6366f1'
 };
 
-const VOCAB_BANK = [
-    'Mitigate', 'Leverage', 'Paradigm Shift', 'Holistic', 'Sustainable', 'Implication', 'Catalyst', 'Consensus',
-    'Synergy', 'Robust', 'Scalable', 'Nuance', 'Empirical', 'Discourse', 'Pragmatic', 'Viable',
-    'Cognitive', 'Dissonance', 'Efficacy', 'Ubiquitous', 'Nascent', 'Paradox', 'Ambiguity', 'Resilient'
-];
+
 
 interface Article {
     title: string;
@@ -77,22 +73,57 @@ const ContentHub = () => {
     const [debateFeedback, setDebateFeedback] = useState<any>(null);
     const [isDebateLoading, setIsDebateLoading] = useState(false);
 
-    // AI Dictionary State
+    const [dictionaryError, setDictionaryError] = useState('');
     const [dictionaryQuery, setDictionaryQuery] = useState('');
     const [wordData, setWordData] = useState<any>(null);
     const [isDictionaryLoading, setIsDictionaryLoading] = useState(false);
 
-    // Power Vocabulary State
-    const [vocabWords, setVocabWords] = useState<string[]>([]);
+    // Phrase Generator State
+    const [showPhraseGenDialog, setShowPhraseGenDialog] = useState(false);
+    const [phraseIntent, setPhraseIntent] = useState('Professional');
+    const [phraseContext, setPhraseContext] = useState('');
+    const [generatedPhrase, setGeneratedPhrase] = useState('');
+    const [isPhraseGenLoading, setIsPhraseGenLoading] = useState(false);
+    const [snackbarOpen, setSnackbarOpen] = useState(false);
+    const [snackbarMessage, setSnackbarMessage] = useState('');
 
-    useEffect(() => {
-        // Initialize random vocab
-        handleRefreshVocab();
-    }, []);
+    // Power Vocabulary Categories
+    const [selectedVocabCategory, setSelectedVocabCategory] = useState('All');
+
+    // Categorized Vocab Data
+    const vocabData: Record<string, string[]> = {
+        'Impact Verbs': ['Articulate', 'Substantiate', 'Corroborate', 'Elucidate', 'Exemplify', 'Mitigate', 'Leverage', 'Reiterate'],
+        'Transitions': ['Conversely', 'Furthermore', 'Notwithstanding', 'Albeit', 'Hitherto', 'Consequently', 'Simultaneously', 'Subsequently'],
+        'Diplomacy': ['Consensus', 'Mediation', 'Viable', 'Feasible', 'Constructive', 'Inclusive', 'Pragmatic', 'Mutual'],
+        'Abstract': ['Paradigm', 'Nuance', 'Holistic', 'Ambiguity', 'Dichotomy', 'Spectrum', 'Subjective', 'Objective'],
+        'Ethics': ['Integrity', 'Transparency', 'Accountability', 'Empathy', 'Equity', 'Bias', 'Dilemma', 'Moral']
+    };
+
+    const getAllVocab = () => {
+        const unique = new Set<string>();
+        Object.values(vocabData).forEach(list => list.forEach(w => unique.add(w)));
+        return Array.from(unique).sort(() => 0.5 - Math.random()).slice(0, 12);
+    };
+
+    const [vocabWords, setVocabWords] = useState<string[]>(getAllVocab());
+
+    const handleVocabCategoryChange = (category: string) => {
+        setSelectedVocabCategory(category);
+        if (category === 'All') {
+            setVocabWords(getAllVocab());
+        } else {
+            setVocabWords(vocabData[category] || []);
+        }
+    };
 
     const handleRefreshVocab = () => {
-        const shuffled = [...VOCAB_BANK].sort(() => 0.5 - Math.random());
-        setVocabWords(shuffled.slice(0, 8));
+        if (selectedVocabCategory === 'All') {
+            setVocabWords(getAllVocab());
+        } else {
+            // Shuffle specific category
+            const words = [...(vocabData[selectedVocabCategory] || [])];
+            setVocabWords(words.sort(() => 0.5 - Math.random()));
+        }
     };
 
     const handleVocabClick = (word: string) => {
@@ -189,21 +220,39 @@ const ContentHub = () => {
             // Build the URL based on strategy
             // Strategy: ALWAYS use 'everything' endpoint to support strict date filtering and deep pagination.
             let q = searchQuery.trim();
-            if (!q) {
-                // If All, use broad terms. If specific category, use that category name.
-                q = category === 'All' ? 'news' : category;
+
+            // Logic: Include Category in query to ensure relevance if it's not "All"
+            // If user searches "AI" and selects "Health", we want "AI AND Health"
+            if (category !== 'All') {
+                if (q) {
+                    q += ` ${category}`;
+                } else {
+                    q = category;
+                }
+            } else if (!q) {
+                // Default fallback if no query and no category
+                q = 'news';
             }
 
             // Determine Sort Strategy based on Filter
-            // If "Today", user wants latest news -> 'publishedAt'
-            // If "This Week" or "Month", user wants important news -> 'relevancy'
-            const backendSortBy = dateFilter === 'Today' ? 'publishedAt' : 'relevancy';
+            // User Request: "rank them on their relevance to GD and selected categories"
+            // Strategy: Use 'relevancy' to let NewsAPI find the best keyword matches within the date range.
+            // The Date Range (from/to) already strictly enforces "Today", "Week", etc.
+            const backendSortBy = 'relevancy';
 
-            // Using the 'news' endpoint (which maps to Everything API)
-            let url = `${API_URL}/content/news?query=${encodeURIComponent(q)}&page=${pageNum}`;
+            // Determine if we should use 'top-headlines' or 'everything'
+            let url = '';
 
-            // Apply date filter and sort strategy
-            url += `&from=${from}&to=${to}&sortBy=${backendSortBy}`;
+            // If no specific query is typed, and we just want general news or specific category news,
+            // 'top-headlines' is much better/reliable than 'everything?q=news'.
+            if ((!searchQuery.trim() || searchQuery.trim() === 'news') && category !== 'All') {
+                url = `${API_URL}/content/headlines?category=${category}&page=${pageNum}`;
+            } else if (!searchQuery.trim() && category === 'All') {
+                url = `${API_URL}/content/headlines?page=${pageNum}`;
+            } else {
+                // User typed a specific query -> Use Everything endpoint
+                url = `${API_URL}/content/news?query=${encodeURIComponent(q)}&page=${pageNum}&from=${from}&to=${to}&sortBy=${backendSortBy}`;
+            }
 
             console.log('Fetching URL:', url);
             const response = await axios.get(url);
@@ -229,17 +278,15 @@ const ContentHub = () => {
 
                     const allArticles = [...baseArticles, ...uniqueNewArticles];
 
-                    // Sort by relevance
+                    // Sort by relevance logic requested by user:
+                    // 1. GD Relevance (High > Medium)
+                    // 2. Freshness (Newest first)
                     return allArticles.sort((a: ArticleWithInsights, b: ArticleWithInsights) => {
-                        // If strictly filtering by Today, prioritize Latest Date over AI Relevance
-                        if (dateFilter === 'Today') {
-                            return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
-                        }
-
-                        // Otherwise, prioritize High Relevance topics first
+                        // Primary Sort: GD Relevance
                         if (a.gdRelevance === 'High' && b.gdRelevance !== 'High') return -1;
                         if (a.gdRelevance !== 'High' && b.gdRelevance === 'High') return 1;
-                        // Secondary sort by date
+
+                        // Secondary Sort: Published Date (Newest First)
                         return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
                     });
                 });
@@ -268,6 +315,41 @@ const ContentHub = () => {
     const searchTopic = async (tQuery: string) => {
         // Reuse searchNews but force the query
         await searchNews(tQuery, 'All');
+    };
+
+    const searchDictionary = async (word: string) => {
+        if (!word) return;
+        setDictionaryQuery(word);
+        setIsDictionaryLoading(true);
+        setDictionaryError('');
+        setWordData(null);
+        try {
+            const data = await getWordDefinition(word);
+            setWordData(data);
+        } catch (err) {
+            setDictionaryError('Could not find definition.');
+        } finally {
+            setIsDictionaryLoading(false);
+        }
+    };
+
+    const handleGeneratePhrase = async () => {
+        if (!phraseContext.trim()) return;
+        setIsPhraseGenLoading(true);
+        try {
+            const result = await generatePhrase(phraseIntent, phraseContext);
+            setGeneratedPhrase(result);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsPhraseGenLoading(false);
+        }
+    };
+
+    const handleCopyPhrase = (text: string) => {
+        navigator.clipboard.writeText(text);
+        setSnackbarMessage('Phrase copied to clipboard!');
+        setSnackbarOpen(true);
     };
 
     const extractKeyPoints = async (index: number) => {
@@ -304,12 +386,17 @@ const ContentHub = () => {
         }
     };
 
+
+    // New state for Topic Category
+    const [topicCategory, setTopicCategory] = useState('Random');
+    const topicCategories = ['Random', 'Current Affairs', 'Economics', 'Technology', 'Geopolitics', 'Social Issues', 'Abstract', 'Environment'];
+
     const loadGDTopics = async () => {
         setTopicsLoading(true);
         setGdTopics([]);
 
         try {
-            const topics = await generateGDTopics();
+            const topics = await generateGDTopics(topicCategory);
             if (topics && topics.length > 0) {
                 setGdTopics(topics);
             } else {
@@ -383,62 +470,7 @@ const ContentHub = () => {
         }
     };
 
-    const [dictionaryError, setDictionaryError] = useState<string | null>(null);
 
-    // Phrase Bank State
-    const [snackbarOpen, setSnackbarOpen] = useState(false);
-    const [snackbarMessage, setSnackbarMessage] = useState('');
-    const [showPhraseGenDialog, setShowPhraseGenDialog] = useState(false);
-    const [phraseContext, setPhraseContext] = useState('');
-    const [phraseIntent, setPhraseIntent] = useState('Professional');
-    const [generatedPhrase, setGeneratedPhrase] = useState('');
-    const [isPhraseGenLoading, setIsPhraseGenLoading] = useState(false);
-
-    const handleCopyPhrase = (text: string) => {
-        navigator.clipboard.writeText(text);
-        setSnackbarMessage('Phrase copied to clipboard!');
-        setSnackbarOpen(true);
-    };
-
-    const handleGeneratePhrase = async () => {
-        if (!phraseContext.trim()) return;
-        setIsPhraseGenLoading(true);
-        setGeneratedPhrase('');
-        try {
-            const result = await generatePhrase(phraseContext, phraseIntent);
-            setGeneratedPhrase(result.phrase || result); // Handle if returns object or string
-        } catch (error) {
-            console.error("Phrase Gen Error", error);
-            setGeneratedPhrase("Could not generate phrase.");
-        } finally {
-            setIsPhraseGenLoading(false);
-        }
-    };
-
-    const handleDictionarySearch = () => {
-        searchDictionary(dictionaryQuery);
-    };
-
-    const searchDictionary = async (query: string) => {
-        if (!query.trim()) return;
-        setIsDictionaryLoading(true);
-        setWordData(null);
-        // Also update state if called directly
-        setDictionaryQuery(query);
-
-        try {
-            const data = await getWordDefinition(query);
-            if (data) {
-                setWordData(data);
-                // Scroll to dictionary section if needed, or just let user see it
-            }
-        } catch (error: any) {
-            console.error("Dictionary error", error);
-            setDictionaryError(error.message || "An error occurred.");
-        } finally {
-            setIsDictionaryLoading(false);
-        }
-    };
 
     useEffect(() => {
         if (selectedTab === 0) {
@@ -746,15 +778,30 @@ const ContentHub = () => {
                             <Typography variant="h6" fontWeight="bold" sx={{ color: 'text.primary', fontSize: { xs: '1rem', md: '1.25rem' } }}>
                                 {isMobile ? "AI-Generated Topics" : "AI-Generated GD Topics Based on Current Affairs"}
                             </Typography>
-                            <Button
-                                variant="outlined"
-                                startIcon={topicsLoading ? <CircularProgress size={18} /> : <RefreshCw size={18} />}
-                                onClick={loadGDTopics}
-                                disabled={topicsLoading}
-                                sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
-                            >
-                                {topicsLoading ? 'Generating...' : (isMobile ? 'Refresh' : 'Refresh Topics')}
-                            </Button>
+                            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                                <FormControl size="small" sx={{ minWidth: 150 }}>
+                                    <InputLabel>Generate For</InputLabel>
+                                    <Select
+                                        value={topicCategory}
+                                        label="Generate For"
+                                        onChange={(e) => setTopicCategory(e.target.value)}
+                                        sx={{ borderRadius: 2 }}
+                                    >
+                                        {topicCategories.map((cat) => (
+                                            <MenuItem key={cat} value={cat}>{cat}</MenuItem>
+                                        ))}
+                                    </Select>
+                                </FormControl>
+                                <Button
+                                    variant="outlined"
+                                    startIcon={topicsLoading ? <CircularProgress size={18} /> : <RefreshCw size={18} />}
+                                    onClick={loadGDTopics}
+                                    disabled={topicsLoading}
+                                    sx={{ borderRadius: 2, fontWeight: 600, fontSize: { xs: '0.85rem', md: '1rem' } }}
+                                >
+                                    {topicsLoading ? 'Generating...' : (isMobile ? 'Refresh' : 'Generate Topics')}
+                                </Button>
+                            </Box>
                         </Box>
 
                         {gdTopics.length === 0 && !topicsLoading && (
@@ -974,14 +1021,14 @@ const ContentHub = () => {
                                                 placeholder="Enter a word (e.g., Mitigate)"
                                                 value={dictionaryQuery}
                                                 onChange={(e) => setDictionaryQuery(e.target.value)}
-                                                onKeyPress={(e) => e.key === 'Enter' && handleDictionarySearch()}
+                                                onKeyPress={(e) => e.key === 'Enter' && searchDictionary(dictionaryQuery)}
                                                 variant="outlined"
                                                 error={!!dictionaryError}
                                                 sx={{ bgcolor: 'background.paper', borderRadius: 2, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                                             />
                                             <Button
                                                 variant="contained"
-                                                onClick={handleDictionarySearch}
+                                                onClick={() => searchDictionary(dictionaryQuery)}
                                                 disabled={isDictionaryLoading || !dictionaryQuery.trim()}
                                                 sx={{ borderRadius: 2, px: 3, fontWeight: 600, boxShadow: 'none' }}
                                             >
@@ -1095,9 +1142,28 @@ const ContentHub = () => {
                                                 color: 'success.main',
                                                 bgcolor: 'success.50',
                                                 phrases: [
-                                                    "To summarize our discussion, we have collectively agreed on three main pillars regarding this issue.",
                                                     "In conclusion, while we have diverse opinions, the consensus leans towards a more sustainable approach.",
                                                     "Wrapping up, it's clear that immediate action is required in these key areas we've identified."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Seeking Clarification',
+                                                color: 'info.main',
+                                                bgcolor: 'info.50',
+                                                phrases: [
+                                                    "Could you elaborate on how exactly that would impact the broader economic framework?",
+                                                    "Am I correct in understanding that your primary concern rests on the implementation challenges?",
+                                                    "I'd like to clarity one specific detail regarding the timeline you mentioned."
+                                                ]
+                                            },
+                                            {
+                                                label: 'Redirecting Topic',
+                                                color: 'primary.dark',
+                                                bgcolor: 'background.paper',
+                                                phrases: [
+                                                    "That is an interesting point, but let's bring the focus back to the core issue of sustainability.",
+                                                    "While relevant, we might want to steer the discussion back towards our primary objective.",
+                                                    "Let's not digress too far; returning to the motion, we need to address the immediate impact."
                                                 ]
                                             }
                                         ].map((section, idx) => (
@@ -1183,6 +1249,22 @@ const ContentHub = () => {
                                                     <RefreshCw size={16} />
                                                 </IconButton>
                                             </Box>
+
+                                            {/* Categories */}
+                                            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+                                                {['All', ...Object.keys(vocabData)].map((cat) => (
+                                                    <Chip
+                                                        key={cat}
+                                                        label={cat}
+                                                        size="small"
+                                                        onClick={() => handleVocabCategoryChange(cat)}
+                                                        color={selectedVocabCategory === cat ? 'warning' : 'default'}
+                                                        variant={selectedVocabCategory === cat ? 'filled' : 'outlined'}
+                                                        sx={{ fontWeight: 600, cursor: 'pointer' }}
+                                                    />
+                                                ))}
+                                            </Box>
+
                                             <Grid container spacing={1.5}>
                                                 {vocabWords.map((word, i) => (
                                                     <Grid item xs={6} sm={4} key={i}>
@@ -1602,6 +1684,21 @@ const ContentHub = () => {
                         Can't find the right words? Describe the situation and I'll generate a professional phrase for you.
                     </Typography>
 
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }}>
+                        {['Disagree politely', 'Interrupt a speaker', 'Ask for evidence', 'Conclude discussion', 'Redirect topic'].map((scenario) => (
+                            <Chip
+                                key={scenario}
+                                label={scenario}
+                                size="small"
+                                onClick={() => {
+                                    setPhraseContext(scenario);
+                                    setPhraseIntent('Professional');
+                                }}
+                                sx={{ cursor: 'pointer', bgcolor: 'primary.50', color: 'primary.main', fontWeight: 500 }}
+                            />
+                        ))}
+                    </Box>
+
                     <FormControl fullWidth sx={{ mb: 3 }}>
                         <InputLabel>Tone / Intent</InputLabel>
                         <Select
@@ -1620,8 +1717,8 @@ const ContentHub = () => {
                         fullWidth
                         multiline
                         rows={3}
-                        label="Describe the situation"
-                        placeholder="e.g., Someone is dominating the discussion and I want to intervene politely..."
+                        label="Complete the thought..."
+                        placeholder="e.g., I want to say that [your point] but [constraint]..."
                         value={phraseContext}
                         onChange={(e) => setPhraseContext(e.target.value)}
                         variant="outlined"
@@ -1630,19 +1727,33 @@ const ContentHub = () => {
 
                     {generatedPhrase && (
                         <Box sx={{ p: 2, bgcolor: 'primary.50', borderRadius: 2, border: '1px solid', borderColor: 'primary.100', position: 'relative' }}>
-                            <Typography variant="subtitle2" color="primary.main" fontWeight="bold" sx={{ mb: 1, fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                                Generated Options
-                            </Typography>
-                            <Typography variant="body1" sx={{ color: 'text.primary', whiteSpace: 'pre-line' }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                                <Typography variant="subtitle2" color="primary.main" fontWeight="bold" sx={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                                    Generated Option
+                                </Typography>
+                                <Box>
+                                    <IconButton
+                                        size="small"
+                                        onClick={handleGeneratePhrase}
+                                        disabled={isPhraseGenLoading}
+                                        title="Regenerate"
+                                        sx={{ color: 'primary.main' }}
+                                    >
+                                        <RefreshCw size={16} className={isPhraseGenLoading ? 'animate-spin' : ''} />
+                                    </IconButton>
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => handleCopyPhrase(generatedPhrase)}
+                                        title="Copy"
+                                        sx={{ color: 'primary.main' }}
+                                    >
+                                        <Copy size={16} />
+                                    </IconButton>
+                                </Box>
+                            </Box>
+                            <Typography variant="body1" sx={{ color: 'text.primary', whiteSpace: 'pre-line', pr: 4 }}>
                                 {generatedPhrase}
                             </Typography>
-                            <IconButton
-                                size="small"
-                                onClick={() => handleCopyPhrase(generatedPhrase)}
-                                sx={{ position: 'absolute', top: 8, right: 8 }}
-                            >
-                                <Copy size={16} />
-                            </IconButton>
                         </Box>
                     )}
                 </DialogContent>

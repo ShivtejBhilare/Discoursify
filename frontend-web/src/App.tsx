@@ -4,6 +4,7 @@ import { SessionProvider } from './context/SessionContext';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
+import BannedPage from './pages/BannedPage';
 import Dashboard from './pages/Dashboard';
 import Sessions from './pages/Sessions';
 import CreateSession from './pages/CreateSession';
@@ -29,6 +30,7 @@ function App() {
           <Router>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/banned" element={<BannedPage />} />
 
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<Layout />}>
@@ -46,8 +48,8 @@ function App() {
                     <Route path="admin" element={<AdminPanel />} />
                   </Route>
 
-                  <Route path="recordings" element={<Recordings />} />
-                  <Route path="recordings/:id" element={<RecordingDetails />} />
+                  <Route path="reports" element={<Recordings />} />
+                  <Route path="reports/:id" element={<RecordingDetails />} />
                   <Route path="performance" element={<Performance />} />
                 </Route>
               </Route>

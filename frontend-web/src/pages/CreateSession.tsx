@@ -161,7 +161,7 @@ const CreateSession = () => {
                 <Button
                     variant="text"
                     startIcon={<Video size={16} />}
-                    onClick={() => navigate('/recordings')}
+                    onClick={() => navigate('/reports')}
                     sx={{ mt: 1 }}
                 >
                     View Past Recordings
@@ -386,7 +386,7 @@ const CreateSession = () => {
                             <Paper elevation={0} sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <Box>
-                                        <Typography fontWeight="bold">Enable Waiting Room</Typography>
+                                        <Typography fontWeight="bold" color="text.primary">Enable Waiting Room</Typography>
                                         <Typography variant="caption" color="text.secondary">
                                             Participants wait for host approval before joining
                                         </Typography>

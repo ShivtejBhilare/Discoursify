@@ -150,4 +150,23 @@ export const getAnalytics = async (period = '7d') => {
     }
 };
 
+// Export Data
+export const exportData = async (type: string) => {
+    try {
+        const response = await adminApi.get(`/export/${type}`, { responseType: 'blob' });
+        // Create a download link
+        const url = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `${type}_export_${new Date().toISOString()}.json`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        return true;
+    } catch (error) {
+        console.error('Error exporting data:', error);
+        throw error;
+    }
+};
+
 export default adminApi;

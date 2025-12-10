@@ -12,7 +12,13 @@ public class KafkaProducerService {
 
     private static final String TOPIC = "gd-transcripts";
 
-    public void sendTranscript(String message) {
-        kafkaTemplate.send(TOPIC, message);
+    public void sendTranscript(String sessionId, String sender, String text) {
+        String jsonMessage = String.format("{\"sessionId\": \"%s\", \"sender\": \"%s\", \"text\": \"%s\"}",
+                sessionId, sender, escapeJson(text));
+        kafkaTemplate.send(TOPIC, jsonMessage);
+    }
+
+    private String escapeJson(String text) {
+        return text.replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 }

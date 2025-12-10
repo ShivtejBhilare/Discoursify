@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Grid, Paper, Typography, Button, IconButton, Snackbar, Alert, Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Chip, LinearProgress, Divider, CircularProgress } from '@mui/material';
-import { Mic, MicOff, Video as VideoIcon, VideoOff, PhoneOff, Users, Copy, MessageSquare, Lock, Clock, UserCheck, Download, Hash } from 'lucide-react';
+import { Mic, MicOff, Video as VideoIcon, VideoOff, Users, Copy, MessageSquare, Lock, Clock, UserCheck, Download, Hash } from 'lucide-react';
 
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
@@ -23,10 +23,11 @@ const LiveGD = () => {
     const [timeRemaining, setTimeRemaining] = useState(0);
     const [isRecording, setIsRecording] = useState(false);
     const [peers, setPeers] = useState<{ [key: string]: { stream: MediaStream, name: string } }>({});
-    const [countdown, setCountdown] = useState<number | null>(null);
+
     const [isConclusionPhase, setIsConclusionPhase] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
-    const countdownStartedRef = useRef(false);
+    const [aiFeedback, setAiFeedback] = useState<{ message: string, score: number, type: string } | null>(null);
+
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -228,7 +229,42 @@ const LiveGD = () => {
 
         // End session for all
         await endSession(session.id, session.transcript);
-        navigate('/recordings');
+        navigate('/reports');
+    };
+
+    const handleLeaveSession = async () => {
+        if (isHost) {
+            // Generate intermediate report before leaving
+            try {
+                const reportContent = await generateDetailedReport(
+                    session.transcript || [],
+                    session.topic
+                );
+                await saveReport(session.id, {
+                    sessionId: session.id,
+                    userEmail: userEmail!.toLowerCase(),
+                    content: reportContent,
+                    score: 85, // Placeholder/AI score
+                    createdAt: new Date().toISOString()
+                });
+            } catch (error) {
+                console.error("Failed to generate intermediate report:", error);
+            }
+        }
+
+        // Stop camera and recognition locally
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+        }
+        if (recognitionRef.current && isRecording) {
+            recognitionRef.current.stop();
+        }
+
+        // Notify others
+        sendSignal('leave', '', '');
+
+        // Just navigate away
+        navigate('/reports');
     };
 
     const handleAdmitParticipant = (participantId: string) => {
@@ -248,35 +284,23 @@ const LiveGD = () => {
         document.body.removeChild(element);
     };
 
-    // Auto-lock and Countdown Effect
+    // Auto-lock and Auto-Start Logic
     useEffect(() => {
         if (!session || !isHost) return;
 
         // Auto-lock logic
-        // Filter out host if they are an observer
         const activeParticipants = session.participants.filter(p => !p.isHost || session.hostRole !== 'OBSERVER');
-
         if (session.maxParticipants && activeParticipants.length >= session.maxParticipants && !session.isLocked) {
             lockSession(session.id);
         }
 
-        // Start countdown if locked and not started
-        if (session.isLocked && !session.startTime && countdown === null && !countdownStartedRef.current) {
-            countdownStartedRef.current = true;
-            setCountdown(30);
+        // AUTO-START: Immediately start session if not started
+        if (!session.startTime) {
+            console.log("Auto-starting session...");
+            startSession(session.id);
         }
-    }, [session, isHost, lockSession, countdown]);
+    }, [session, isHost, lockSession, startSession]);
 
-    // Countdown Timer
-    useEffect(() => {
-        if (countdown !== null && countdown > 0) {
-            const timer = setTimeout(() => setCountdown(c => c! - 1), 1000);
-            return () => clearTimeout(timer);
-        } else if (countdown === 0 && isHost && !session?.startTime) {
-            startSession(session!.id);
-            setCountdown(null);
-        }
-    }, [countdown, isHost, session, startSession]);
 
     // Effect for Session Validation and Timer
     useEffect(() => {
@@ -403,6 +427,18 @@ const LiveGD = () => {
                         if (payload.status === 'COMPLETED') {
                             alert('The host has ended the session.');
                             navigate('/recordings');
+                            return;
+                        }
+
+                        if (payload.type === 'AI_FEEDBACK' && payload.targetUser === userEmail) {
+                            const content = JSON.parse(payload.content);
+                            setAiFeedback({
+                                message: content.feedback,
+                                score: content.score,
+                                type: content.strength
+                            });
+                            // Auto-hide after 10 seconds
+                            setTimeout(() => setAiFeedback(null), 10000);
                             return;
                         }
 
@@ -551,30 +587,7 @@ const LiveGD = () => {
                 </Box>
             </Box>
 
-            {/* Countdown Overlay */}
-            {countdown !== null && countdown > 0 && (
-                <Box sx={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    bgcolor: 'rgba(0,0,0,0.7)',
-                    zIndex: 2000,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'white'
-                }}>
-                    <Typography variant="h2" fontWeight="bold" sx={{ mb: 2 }}>
-                        Session Starting In
-                    </Typography>
-                    <Typography variant="h1" fontWeight="bold" color="primary.main" sx={{ fontSize: '8rem' }}>
-                        {countdown}
-                    </Typography>
-                </Box>
-            )}
+
 
             {/* Progress Bar */}
             <LinearProgress
@@ -707,7 +720,7 @@ const LiveGD = () => {
                                 onClick={() => setShowEndDialog(true)}
                                 sx={{ bgcolor: 'error.main', color: 'white' }}
                             >
-                                <PhoneOff />
+                                <Users /> {/* Changed icon to represent Leaving vs Ending Phone */}
                             </IconButton>
                         </Box>
                     )}
@@ -743,7 +756,7 @@ const LiveGD = () => {
                                         <Typography variant="caption" color="primary" fontWeight="bold">
                                             {t.split(':')[0]}
                                         </Typography>
-                                        <Typography variant="body2" sx={{ bgcolor: 'grey.50', p: 1.5, borderRadius: 2, mt: 0.5 }}>
+                                        <Typography variant="body2" sx={{ bgcolor: 'grey.200', color: '#000000', p: 1.5, borderRadius: 2, mt: 0.5 }}>
                                             {t.split(':').slice(1).join(':')}
                                         </Typography>
                                     </Box>
@@ -787,26 +800,37 @@ const LiveGD = () => {
                 </Alert>
             </Snackbar>
 
-            {/* End Session Dialog */}
+            {/* AI Feedback Snackbar */}
+            <Snackbar
+                open={!!aiFeedback}
+                anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+                onClose={() => setAiFeedback(null)}
+            >
+                <Alert severity="info" icon={<MessageSquare />} sx={{ width: '100%', bgcolor: 'primary.dark', color: 'white' }}>
+                    <Typography variant="subtitle2" fontWeight="bold">AI Coach Tip (Score: {aiFeedback?.score}/10)</Typography>
+                    <Typography variant="body2">{aiFeedback?.message}</Typography>
+                </Alert>
+            </Snackbar>
+
+            {/* Leave/End Session Dialog */}
             <Dialog open={showEndDialog} onClose={() => setShowEndDialog(false)}>
-                <DialogTitle>{isHost ? 'End Session for All?' : 'Leave Session?'}</DialogTitle>
+                <DialogTitle>{isHost ? "End or Leave Session?" : "Leave Session?"}</DialogTitle>
                 <DialogContent>
                     <Typography>
                         {isHost
-                            ? 'This will end the session for all participants. The transcript will be saved automatically.'
-                            : 'Are you sure you want to leave this session?'
-                        }
+                            ? "Do you want to end the session for everyone, or just leave?"
+                            : "Are you sure you want to leave this session? The session will continue for others."}
                     </Typography>
-                    <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 2 }}>
-                        <Typography variant="body2" fontWeight="bold">
-                            📝 {session.transcript?.length || 0} transcript segments will be saved
-                        </Typography>
-                    </Box>
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setShowEndDialog(false)}>Cancel</Button>
-                    <Button variant="contained" color="error" onClick={handleEndSession}>
-                        {isHost ? 'End for All' : 'Leave'}
+                    {isHost && (
+                        <Button variant="outlined" color="error" onClick={handleEndSession}>
+                            End for All
+                        </Button>
+                    )}
+                    <Button variant="contained" color={isHost ? "primary" : "error"} onClick={handleLeaveSession}>
+                        Leave Session
                     </Button>
                 </DialogActions>
             </Dialog>

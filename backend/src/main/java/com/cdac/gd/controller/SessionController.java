@@ -133,7 +133,7 @@ public class SessionController {
             transcriptionRepository.save(transcription);
 
             // Send to Kafka for AI processing
-            kafkaProducerService.sendTranscript(text);
+            kafkaProducerService.sendTranscript(sessionId, sender, text);
 
             // Broadcast to other participants
             messagingTemplate.convertAndSend("/topic/session/" + sessionId, payload);

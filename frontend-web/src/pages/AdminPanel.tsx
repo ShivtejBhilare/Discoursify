@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell, TableBody, Chip, LinearProgress, TableContainer, Card, IconButton, Alert, Snackbar, Switch, FormControlLabel } from '@mui/material';
+import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell, TableBody, Chip, LinearProgress, TableContainer, Card, IconButton, Alert, Snackbar, Switch, FormControlLabel, TablePagination } from '@mui/material';
 import { Settings as SettingsIcon, Server, Users, CheckCircle, Activity, Database, Zap, UserPlus, RefreshCw, Clock, AlertCircle, Ban, Trash2, Download, Power, Shield, Terminal, Video, BarChart2 } from 'lucide-react';
 import * as adminApi from '../services/adminApi';
 
@@ -13,7 +13,13 @@ const AdminPanel = () => {
     const [systemStats, setSystemStats] = useState<any>(null);
     const [serviceHealth, setServiceHealth] = useState<any>(null);
     const [systemHealth, setSystemHealth] = useState<any>(null);
+
+    // User Management
     const [users, setUsers] = useState<any[]>([]);
+    const [userPage, setUserPage] = useState(0);
+    const [userRowsPerPage, setUserRowsPerPage] = useState(10);
+    const [totalUsers, setTotalUsers] = useState(0);
+
     const [activeSessions, setActiveSessions] = useState<any[]>([]);
     const [logs, setLogs] = useState<any[]>([]);
     const [analytics, setAnalytics] = useState<any>(null);
@@ -21,48 +27,99 @@ const AdminPanel = () => {
     const [addUserOpen, setAddUserOpen] = useState(false);
     const [newUser, setNewUser] = useState({ name: '', email: '', password: 'password123', role: 'USER' });
 
-    // Load all data
-    const loadData = async () => {
-        setLoading(true);
+    // Load Overview Data
+    const loadOverview = async () => {
         try {
-            const [stats, health, services, usersData, sessions, logsData, analyticsData] = await Promise.all([
+            const [stats, health] = await Promise.all([
                 adminApi.getSystemStats(),
-                adminApi.getSystemHealth(),
-                adminApi.getServiceHealth(),
-                adminApi.getAllUsers(),
-                adminApi.getActiveSessions(),
-                adminApi.getSystemLogs(),
-                adminApi.getAnalytics(),
+                adminApi.getSystemHealth()
             ]);
-
             setSystemStats(stats);
             setSystemHealth(health);
-            setServiceHealth(services);
-            setUsers(usersData.users || []);
-            setActiveSessions(sessions);
-            setLogs(logsData);
-            setAnalytics(analyticsData);
         } catch (error) {
-            console.error('Error loading admin data:', error);
-            showSnackbar('Error loading data', 'error');
+            console.error('Error loading overview:', error);
+        }
+    };
+
+    const loadServices = async () => {
+        try {
+            const services = await adminApi.getServiceHealth();
+            setServiceHealth(services);
+        } catch (error) {
+            console.error('Error loading services:', error);
+        }
+    };
+
+    const loadUsers = async () => {
+        try {
+            const data = await adminApi.getAllUsers(userPage, userRowsPerPage);
+            setUsers(data?.users || data?.data || (Array.isArray(data) ? data : [])); // Handle different potential response structures
+            setTotalUsers(data?.total || 100);
+        } catch (error) {
+            console.error('Error loading users:', error);
+            showSnackbar('Failed to load users', 'error');
+        }
+    };
+
+    const loadSessions = async () => {
+        try {
+            const sessions = await adminApi.getActiveSessions();
+            setActiveSessions(sessions);
+        } catch (error) {
+            console.error('Error loading sessions:', error);
+        }
+    };
+
+    const loadAnalytics = async () => {
+        try {
+            const data = await adminApi.getAnalytics();
+            setAnalytics(data);
+        } catch (error) {
+            console.error('Error loading analytics:', error);
+        }
+    };
+
+    const loadLogs = async () => {
+        try {
+            const logData = await adminApi.getSystemLogs();
+            setLogs(logData);
+        } catch (error) {
+            console.error('Error loading logs:', error);
+        }
+    };
+
+    // Load data based on active tab
+    const loadCurrentTabData = async () => {
+        setLoading(true);
+        try {
+            switch (tabValue) {
+                case 0: await loadOverview(); break;
+                case 1: await loadServices(); break;
+                case 2: await loadUsers(); break;
+                case 3: await loadSessions(); break;
+                case 4: await loadAnalytics(); break;
+                case 5: await loadLogs(); break;
+                default: break;
+            }
+        } catch (error) {
+            showSnackbar('Error refreshing data', 'error');
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        loadData();
+        loadCurrentTabData();
 
-        // Auto-refresh every 30 seconds
+        // Auto-refresh logic
         let interval: any;
         if (autoRefresh) {
-            interval = setInterval(loadData, 30000);
+            interval = setInterval(loadCurrentTabData, 30000);
         }
-
         return () => {
             if (interval) clearInterval(interval);
         };
-    }, [autoRefresh, tabValue]);
+    }, [tabValue, autoRefresh, userPage, userRowsPerPage]); // Add pagination deps
 
     const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'success') => {
         setSnackbar({ open: true, message, severity });
@@ -72,7 +129,7 @@ const AdminPanel = () => {
         try {
             await adminApi.toggleUserBan(userId, !currentStatus);
             showSnackbar(`User ${!currentStatus ? 'banned' : 'unbanned'} successfully`);
-            loadData();
+            loadUsers();
         } catch (error) {
             showSnackbar('Error updating user status', 'error');
         }
@@ -84,7 +141,7 @@ const AdminPanel = () => {
             showSnackbar('User created successfully');
             setAddUserOpen(false);
             setNewUser({ name: '', email: '', password: 'password123', role: 'USER' });
-            loadData();
+            loadUsers();
         } catch (error) {
             showSnackbar('Error creating user', 'error');
         }
@@ -96,7 +153,7 @@ const AdminPanel = () => {
         try {
             await adminApi.forceEndSession(sessionId);
             showSnackbar('Session ended successfully');
-            loadData();
+            loadSessions();
         } catch (error) {
             showSnackbar('Error ending session', 'error');
         }
@@ -134,7 +191,7 @@ const AdminPanel = () => {
                     <Button
                         variant="outlined"
                         startIcon={<RefreshCw size={18} />}
-                        onClick={loadData}
+                        onClick={loadCurrentTabData}
                         disabled={loading}
                         sx={{ borderRadius: 2 }}
                     >
@@ -294,10 +351,15 @@ const AdminPanel = () => {
             {tabValue === 2 && (
                 <>
                     <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                        <Typography variant="h6" fontWeight="bold">User Management ({users.length} users)</Typography>
-                        <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }} onClick={() => setAddUserOpen(true)}>
-                            Add User
-                        </Button>
+                        <Typography variant="h6" fontWeight="bold">User Management ({totalUsers} users)</Typography>
+                        <Box sx={{ display: 'flex', gap: 2 }}>
+                            <Button variant="outlined" startIcon={<Download size={18} />} onClick={() => adminApi.exportData('users')}>
+                                Export CSV
+                            </Button>
+                            <Button variant="contained" startIcon={<UserPlus size={18} />} sx={{ borderRadius: 2 }} onClick={() => setAddUserOpen(true)}>
+                                Add User
+                            </Button>
+                        </Box>
                     </Box>
 
                     <TableContainer component={Paper} elevation={0} sx={{ borderRadius: 4, border: '1px solid', borderColor: 'divider' }}>
@@ -340,6 +402,18 @@ const AdminPanel = () => {
                                 ))}
                             </TableBody>
                         </Table>
+                        <TablePagination
+                            rowsPerPageOptions={[5, 10, 25]}
+                            component="div"
+                            count={totalUsers}
+                            rowsPerPage={userRowsPerPage}
+                            page={userPage}
+                            onPageChange={(_, p) => setUserPage(p)}
+                            onRowsPerPageChange={(e) => {
+                                setUserRowsPerPage(parseInt(e.target.value, 10));
+                                setUserPage(0);
+                            }}
+                        />
                     </TableContainer>
                 </>
             )}

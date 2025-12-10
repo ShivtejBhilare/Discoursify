@@ -34,8 +34,10 @@ const Recordings = () => {
 
     // Filter for completed sessions
     console.log("All Sessions:", sessions);
-    const completedSessions = sessions.filter(s => s.status === 'COMPLETED');
-    console.log("Completed Sessions:", completedSessions);
+    // Show all sessions (Active and Completed) so users can access reports if generated
+    console.log("All Sessions:", sessions);
+    const displaySessions = sessions.filter(s => s.status === 'COMPLETED' || s.status === 'ACTIVE');
+    console.log("Display Sessions:", displaySessions);
 
     if (loading) {
         return (
@@ -50,10 +52,10 @@ const Recordings = () => {
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
                 <Box>
                     <Typography variant="h4" fontWeight="bold" gutterBottom>
-                        Session Recordings & Summaries 🎥
+                        Session Reports & Summaries 📊
                     </Typography>
                     <Typography color="text.secondary">
-                        Review past sessions with AI-generated summaries
+                        Review past sessions and AI-generated performance reports
                     </Typography>
                 </Box>
                 <Button
@@ -84,14 +86,14 @@ const Recordings = () => {
             </Paper>
 
             <Grid container spacing={3}>
-                {completedSessions.length === 0 ? (
+                {displaySessions.length === 0 ? (
                     <Grid item xs={12}>
                         <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
-                            <Typography color="text.secondary">No recordings found.</Typography>
+                            <Typography color="text.secondary">No reports found.</Typography>
                         </Paper>
                     </Grid>
                 ) : (
-                    completedSessions.map((session) => {
+                    displaySessions.map((session) => {
                         // Check if session ended recently (less than 2 minutes ago) to show "AI Evaluating"
                         const isProcessing = session.endTime && (new Date().getTime() - new Date(session.endTime).getTime() < 120000);
 

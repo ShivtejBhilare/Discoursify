@@ -11,7 +11,7 @@ const menuItems = [
     { text: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/dashboard' },
     { text: 'Join Session', icon: <Users size={20} />, path: '/join' },
     { text: 'Create Session', icon: <Video size={20} />, path: '/create-session' },
-    { text: 'Recordings', icon: <FileText size={20} />, path: '/recordings' },
+    { text: 'Reports', icon: <FileText size={20} />, path: '/reports' },
     { text: 'Performance', icon: <BarChart2 size={20} />, path: '/performance' },
     { text: 'Knowledge Hub', icon: <BookOpen size={20} />, path: '/content' },
 ];

@@ -39,7 +39,15 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<User> syncUser(@RequestBody User user) {
-        return ResponseEntity.ok(userService.syncUser(user));
+    public ResponseEntity<?> syncUser(@RequestBody User user) {
+        try {
+            System.out.println("Received sync request for: " + user.getEmail());
+            User syncedUser = userService.syncUser(user);
+            return ResponseEntity.ok(syncedUser);
+        } catch (Exception e) {
+            System.err.println("Error syncing user: " + e.getMessage());
+            e.printStackTrace();
+            return ResponseEntity.status(500).body("Error syncing user: " + e.getMessage());
+        }
     }
 }
